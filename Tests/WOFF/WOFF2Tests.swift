@@ -104,7 +104,7 @@ struct WOFF2Tests {
     }
 
     @Test(.enabled(if: !Data.isBrotliAvailable))
-    func throws_when_brotli_is_unavailable() throws {
+    func `throws when Brotli is unavailable`() throws {
         let data = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
 
         #expect(throws: WOFF2Error.brotliUnavailable) {
@@ -126,7 +126,7 @@ struct WOFF2Tests {
             "VT323-Regular.woff2",
         ]
     )
-    func decodes_bundled_WOFF2(filename: String) throws {
+    func `decodes bundled WOFF2`(filename: String) throws {
         let woff2 = try WOFF2(contentsOf: Bundle.test.url(forResource: filename))
         let ttf = try TTF(data: woff2.fontData)
 

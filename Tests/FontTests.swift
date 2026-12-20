@@ -37,7 +37,7 @@ import Testing
 struct FontTests {
 
     @Test
-    func loads_WOFF2_font_with_relativeTo() {
+    func `loads WOFF2 font with relativeTo`() {
         guard #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) else { return }
         let font = Font.custom(filename: "Roboto-Regular.woff2", size: 16, relativeTo: .body, in: .test)
         #expect(font != nil)
@@ -45,7 +45,7 @@ struct FontTests {
     }
 
     @Test
-    func loads_WOFF2_font_with_fixedSize() {
+    func `loads WOFF2 font with fixedSize`() {
         guard #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) else { return }
         let font = Font.custom(filename: "Roboto-Regular.woff2", fixedSize: 24, in: .test)
         #expect(font != nil)
@@ -53,7 +53,7 @@ struct FontTests {
     }
 
     @Test
-    func loads_WOFF_font_with_relativeTo() {
+    func `loads WOFF font with relativeTo`() {
         guard #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) else { return }
         let font = Font.custom(filename: "Roboto-Regular.woff", size: 14, relativeTo: .body, in: .test)
         #expect(font != nil)
@@ -61,7 +61,7 @@ struct FontTests {
     }
 
     @Test
-    func loads_WOFF_font_with_fixedSize() {
+    func `loads WOFF font with fixedSize`() {
         guard #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) else { return }
         let font = Font.custom(filename: "Roboto-Regular.woff", fixedSize: 18, in: .test)
         #expect(font != nil)
@@ -69,7 +69,7 @@ struct FontTests {
     }
 
     @Test
-    func loads_TTF_font_with_relativeTo() {
+    func `loads TTF font with relativeTo`() {
         guard #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) else { return }
         let font = Font.custom(filename: "Roboto-Regular.ttf", size: 12, relativeTo: .body, in: .test)
         #expect(font != nil)
@@ -77,7 +77,7 @@ struct FontTests {
     }
 
     @Test
-    func loads_TTF_font_with_fixedSize() {
+    func `loads TTF font with fixedSize`() {
         guard #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) else { return }
         let font = Font.custom(filename: "Roboto-Regular.ttf", fixedSize: 20, in: .test)
         #expect(font != nil)
@@ -85,7 +85,7 @@ struct FontTests {
     }
 
     @Test
-    func returns_nil_for_missing_font() {
+    func `returns nil for missing font`() {
         guard #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) else { return }
         let font = Font.custom(filename: "Missing.woff2", size: 16, in: .test)
         #expect(font == nil)

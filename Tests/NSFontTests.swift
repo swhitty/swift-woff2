@@ -37,7 +37,7 @@ import Testing
 struct NSFontTests {
 
     @Test
-    func loads_WOFF2_font() {
+    func `loads WOFF2 font`() {
         let font = NSFont(filename: "Roboto-Regular.woff2", size: 16, in: .test)
 
         #expect(font != nil)
@@ -46,7 +46,7 @@ struct NSFontTests {
     }
 
     @Test
-    func loads_WOFF_font() {
+    func `loads WOFF font`() {
         let font = NSFont(filename: "Roboto-Regular.woff", size: 14, in: .test)
 
         #expect(font != nil)
@@ -55,7 +55,7 @@ struct NSFontTests {
     }
 
     @Test
-    func loads_TTF_font() {
+    func `loads TTF font`() {
         let font = NSFont(filename: "Roboto-Regular.ttf", size: 12, in: .test)
 
         #expect(font != nil)
@@ -64,7 +64,7 @@ struct NSFontTests {
     }
 
     @Test
-    func returns_nil_for_missing_font() {
+    func `returns nil for missing font`() {
         let font = NSFont(filename: "Missing.woff2", size: 16, in: .test)
 
         #expect(font == nil)
