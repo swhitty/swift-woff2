@@ -36,14 +36,14 @@ import Testing
 struct BundleTestTests {
 
     @Test
-    func `url throws for missing resource`() {
+    func url_throws_for_missing_resource() {
         #expect(throws: (any Error).self) {
             try Bundle.test.url(forResource: "Missing.woff2")
         }
     }
 
     @Test
-    func `url returns URL for existing resource`() throws {
+    func url_returns_URL_for_existing_resource() throws {
         let url = try Bundle.test.url(forResource: "Roboto-Regular.woff2")
         #expect(url.lastPathComponent == "Roboto-Regular.woff2")
     }

@@ -41,3 +41,18 @@ jobs:
         run: swift build --build-tests
       - name: Test
         run: swift test --skip-build
+
+  linux:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Brotli
+        run: apt-get update && apt-get install -y libbrotli-dev
+      - name: Version
+        run: swift --version
+      - name: Build
+        run: swift build --build-tests --traits SystemBrotli
+      - name: Test
+        run: swift test --skip-build --traits SystemBrotli

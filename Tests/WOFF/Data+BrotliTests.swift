@@ -29,11 +29,11 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(Compression)
 import Foundation
 import Testing
 @testable import WOFF2
 
+@Suite(.enabled(if: Data.isBrotliAvailable))
 struct DataBrotliTests {
 
     @Test
@@ -55,4 +55,3 @@ struct DataBrotliTests {
         }
     }
 }
-#endif

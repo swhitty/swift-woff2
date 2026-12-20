@@ -29,7 +29,6 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(Compression)
 import Foundation
 import Testing
 @testable import WOFF2
@@ -89,7 +88,7 @@ struct WOFFMalformedTests {
         }
     }
 
-    @Test
+    @Test(.enabled(if: Data.isBrotliAvailable))
     func WOFF2_rejects_table_longer_than_stream() {
         let font = WOFF2File(tables: [.plain(tag: 1, length: 100)], stream: [UInt8](repeating: 1, count: 8))
 
@@ -98,7 +97,7 @@ struct WOFFMalformedTests {
         }
     }
 
-    @Test(arguments: 0..<7)
+    @Test(.enabled(if: Data.isBrotliAvailable), arguments: 0..<7)
     func WOFF2_rejects_glyf_stream_outside_data(_ stream: Int) {
         var glyf = TransformedGlyf(numGlyphs: 0)
         glyf.streamSizeOverrides[stream] = 0xFFFF_FFFF
@@ -108,7 +107,7 @@ struct WOFFMalformedTests {
         }
     }
 
-    @Test(arguments: [1, -1] as [Int16])
+    @Test(.enabled(if: Data.isBrotliAvailable), arguments: [1, -1] as [Int16])
     func WOFF2_rejects_truncated_glyph(_ nContours: Int16) {
         // one simple or composite glyph whose other streams are empty
         var glyf = TransformedGlyf(numGlyphs: 1)
@@ -120,7 +119,7 @@ struct WOFFMalformedTests {
         }
     }
 
-    @Test
+    @Test(.enabled(if: Data.isBrotliAvailable))
     func WOFF2_rejects_more_points_than_UInt16() {
         // two contours of 65535 and 2 points
         var glyf = TransformedGlyf(numGlyphs: 1)
@@ -133,7 +132,7 @@ struct WOFFMalformedTests {
         }
     }
 
-    @Test
+    @Test(.enabled(if: Data.isBrotliAvailable))
     func WOFF2_rejects_glyf_too_long_for_short_loca() {
         // 8192 composite glyphs of 16 bytes each make a glyf of 128 KiB,
         // whose final offset / 2 doesn't fit in a short loca entry
@@ -148,7 +147,7 @@ struct WOFFMalformedTests {
         }
     }
 
-    @Test
+    @Test(.enabled(if: Data.isBrotliAvailable))
     func WOFF2_decodes_well_formed_transformed_glyf() throws {
         // the same composite glyphs, few enough for a short loca
         let count = 8
@@ -303,4 +302,3 @@ private struct BitWriter {
         }
     }
 }
-#endif

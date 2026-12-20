@@ -29,10 +29,11 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(CoreGraphics)
 import Foundation
 import Testing
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 @testable import WOFF2
 
 struct WOFFTests {
@@ -71,6 +72,7 @@ struct WOFFTests {
         }
     }
 
+    #if canImport(CoreGraphics)
     @Test
     func makes_CGFont_from_Roboto_WOFF() throws {
         let woff = try WOFF(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff"))
@@ -78,5 +80,5 @@ struct WOFFTests {
 
         #expect(cgFont.postScriptName == "Roboto-Regular" as CFString)
     }
+    #endif
 }
-#endif

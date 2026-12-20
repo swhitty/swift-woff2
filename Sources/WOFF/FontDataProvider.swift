@@ -29,15 +29,26 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(CoreGraphics)
 import Foundation
-import CoreGraphics
 
-/// A protocol for types that can provide font data and create CGFonts
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// A protocol for types that provide decoded sfnt font data
 protocol FontDataProvider {
     init(data: Data) throws
     init(contentsOf url: URL) throws
+
+    /// The decoded sfnt (TrueType / OpenType) font data
+    var fontData: Data { get }
+
+    /// The PostScript name of the font, if present in the name table
+    var postScriptName: String? { get }
+
+    #if canImport(CoreGraphics)
     func makeCGFont() throws -> CGFont
+    #endif
 }
 
 extension TTF: FontDataProvider {}
@@ -66,4 +77,3 @@ func makeFontDataProvider(data: Data) throws -> any FontDataProvider {
         throw FontDataProviderError.unsupportedFormat
     }
 }
-#endif

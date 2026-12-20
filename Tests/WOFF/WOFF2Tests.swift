@@ -29,12 +29,13 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(CoreGraphics)
 import Foundation
 import Testing
+#if canImport(CoreGraphics)
 import CoreGraphics
 import CoreText
 import ImageIO
+#endif
 @testable import WOFF2
 
 struct WOFF2Tests {
@@ -51,7 +52,7 @@ struct WOFF2Tests {
         #expect(url == nil)
     }
 
-    @Test
+    @Test(.enabled(if: Data.isBrotliAvailable))
     func parses_WOFF2_from_Roboto() throws {
         let woff2 = try WOFF2(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
 
@@ -60,7 +61,7 @@ struct WOFF2Tests {
         #expect(woff2.fontData.count > 0)
     }
 
-    @Test
+    @Test(.enabled(if: Data.isBrotliAvailable))
     func extracts_postscript_name_from_Roboto() throws {
         let woff2 = try WOFF2(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
 
@@ -102,6 +103,38 @@ struct WOFF2Tests {
         }
     }
 
+    @Test(.enabled(if: !Data.isBrotliAvailable))
+    func throws_when_brotli_is_unavailable() throws {
+        let data = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
+
+        #expect(throws: WOFF2Error.brotliUnavailable) {
+            try WOFF2(data: data)
+        }
+    }
+
+    @Test(
+        .enabled(if: Data.isBrotliAvailable),
+        arguments: [
+            "Barrio-Regular.woff2",
+            "EBGaramond-Regular.woff2",
+            "Inter-Regular.woff2",
+            "Lato-Regular.woff2",
+            "PlaywriteUSTradGuides-Regular.woff2",
+            "Roboto-Medium-Latin.woff2",
+            "Silkscreen-Regular.woff2",
+            "SourceCodePro-Regular.woff2",
+            "VT323-Regular.woff2",
+        ]
+    )
+    func decodes_bundled_WOFF2(filename: String) throws {
+        let woff2 = try WOFF2(contentsOf: Bundle.test.url(forResource: filename))
+        let ttf = try TTF(data: woff2.fontData)
+
+        #expect(ttf.postScriptName != nil)
+        #expect(ttf.postScriptName == woff2.postScriptName)
+    }
+
+    #if canImport(CoreGraphics)
     @Test
     func makes_CGFont_from_Roboto_WOFF2() throws {
         let woff2 = try WOFF2(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
@@ -239,5 +272,5 @@ struct WOFF2Tests {
         let line = CTLineCreateWithAttributedString(attrString)
         return CTLineGetTypographicBounds(line, nil, nil, nil)
     }
+    #endif
 }
-#endif

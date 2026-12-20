@@ -29,17 +29,41 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(Compression)
 import Foundation
+
+#if canImport(Compression)
 import Compression
+#elseif SystemBrotli
+import CBrotli
+#endif
 
 extension Data {
+
+    /// Whether Brotli decompression is available on this platform.
+    static var isBrotliAvailable: Bool {
+        #if canImport(Compression) || SystemBrotli
+        return true
+        #else
+        return false
+        #endif
+    }
 
     /// Decompresses Brotli-compressed data.
     /// - Parameter decompressedSize: The size of the decompressed data.
     /// - Returns: The decompressed data.
     /// - Throws: `BrotliError.decompressionFailed` if decompression fails.
     func decompressBrotli(decompressedSize: Int) throws(BrotliError) -> Data {
+        #if canImport(Compression)
+        return try _decompressBrotliCompression(decompressedSize: decompressedSize)
+        #elseif SystemBrotli
+        return try _decompressBrotliSystem(decompressedSize: decompressedSize)
+        #else
+        throw .unavailable
+        #endif
+    }
+
+    #if canImport(Compression)
+    private func _decompressBrotliCompression(decompressedSize: Int) throws(BrotliError) -> Data {
         #if compiler(>=6.2)
         if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
             return try _decompressBrotliSpan(decompressedSize: decompressedSize)
@@ -123,9 +147,35 @@ extension Data {
         decompressedData.count = actualSize
         return decompressedData
     }
+    #endif
+
+    #if SystemBrotli && !canImport(Compression)
+    private func _decompressBrotliSystem(decompressedSize: Int) throws(BrotliError) -> Data {
+        var decompressedData = Data(count: decompressedSize)
+        var actualSize = decompressedSize
+
+        let result = withUnsafeBytes { srcBuffer in
+            decompressedData.withUnsafeMutableBytes { dstBuffer in
+                BrotliDecoderDecompress(
+                    srcBuffer.count,
+                    srcBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                    &actualSize,
+                    dstBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+                )
+            }
+        }
+
+        guard result == BROTLI_DECODER_RESULT_SUCCESS, actualSize > 0 else {
+            throw .decompressionFailed
+        }
+
+        decompressedData.count = actualSize
+        return decompressedData
+    }
+    #endif
 }
 
 enum BrotliError: Error {
     case decompressionFailed
+    case unavailable
 }
-#endif
