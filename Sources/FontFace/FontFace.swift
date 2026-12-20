@@ -287,7 +287,7 @@ extension FontFace {
         guard data.count >= 4 else { throw .invalidData }
         let signature = UInt32(data[0]) << 24 | UInt32(data[1]) << 16 | UInt32(data[2]) << 8 | UInt32(data[3])
         switch signature {
-        case 0x0001_0000, 0x4F54_544F:  // TrueType, OpenType (OTTO)
+        case 0x0001_0000, 0x7472_7565, 0x4F54_544F:  // TrueType, Apple TrueType ('true'), OpenType (OTTO)
             return data
         case 0x774F_4646:  // wOFF
             do { return try WOFF(data: data).fontData } catch { throw .invalidData }

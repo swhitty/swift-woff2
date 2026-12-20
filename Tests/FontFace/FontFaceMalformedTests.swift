@@ -52,7 +52,7 @@ struct FontFaceMalformedTests {
             ([], .invalidData),
             ([0x00, 0x01, 0x00], .invalidData),
             (Array("ttcf".utf8) + [UInt8](repeating: 0, count: 12), .unsupportedFormat),
-            (Array("true".utf8) + [UInt8](repeating: 0, count: 12), .unsupportedFormat),
+            (Array("true".utf8) + [UInt8](repeating: 0, count: 12), .missingTable("head")),
             ([0x01, 0x02, 0x03, 0x04], .unsupportedFormat),
             (Array("wOFF".utf8) + [UInt8](repeating: 0, count: 60), .invalidData),
             (Array("wOF2".utf8) + [UInt8](repeating: 0, count: 60), .invalidData),

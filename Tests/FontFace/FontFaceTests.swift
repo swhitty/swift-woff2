@@ -130,6 +130,17 @@ struct FontFaceTests {
         #expect(try FontFace.load(name).outlineFormat == .trueType)
     }
 
+    @Test
+    func `reads the Apple TrueType signature`() throws {
+        var data = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
+        data.replaceSubrange(0..<4, with: Data("true".utf8))
+        let font = try FontFace(data: data)
+        let original = try FontFace.load("Roboto-Regular.ttf")
+        #expect(font.postScriptName == original.postScriptName)
+        #expect(font.outlineFormat == .trueType)
+        #expect(font.outline(for: "A") == original.outline(for: "A"))
+    }
+
     @Test(arguments: ["Roboto-Regular.woff", "Roboto-Regular.woff2", "Silkscreen-Regular.woff2"])
     func `reads WOFF and WOFF2`(name: String) throws {
         let font = try FontFace.load(name)
