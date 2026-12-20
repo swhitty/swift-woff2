@@ -73,6 +73,45 @@ struct FontFaceMalformedTests {
         }
     }
 
+    @Test(arguments: [
+        // too short for even fsSelection: weight and italic fall back to defaults and head
+        (40, false, false),
+        // version 0 without the typographic metrics, as some old fonts have
+        (70, false, false),
+        // the typographic metrics, but cut short of version 2's cap and x-height
+        (80, true, false),
+        (89, true, false),
+        (90, true, true),
+    ])
+    func `truncated OS-2 table reads only the fields it holds`(length: Int, typographic: Bool, version2: Bool) throws {
+        let font = try FontFace(data: Data.roboto(settingLengthOf: "OS/2", to: length))
+        #expect((font.typographicAscender != nil) == typographic)
+        #expect((font.typographicDescender != nil) == typographic)
+        #expect((font.typographicLineGap != nil) == typographic)
+        #expect((font.capHeight != nil) == version2)
+        #expect((font.xHeight != nil) == version2)
+        if typographic {
+            #expect(font.typographicAscender == 1536)
+        }
+        if version2 {
+            #expect(font.capHeight == 1456)
+        }
+        #expect(font.weight == 400)
+        #expect(!font.isItalic)
+    }
+
+    @Test
+    func `OS-2 table before version 2 has no cap or x-height`() throws {
+        var data = try Data.roboto(settingLengthOf: "OS/2", to: 96)
+        let os2 = try #require(FontFace.readTableDirectory(data)["OS/2"])
+        data[os2.lowerBound] = 0
+        data[os2.lowerBound + 1] = 1
+        let font = try FontFace(data: data)
+        #expect(font.typographicAscender == 1536)
+        #expect(font.capHeight == nil)
+        #expect(font.xHeight == nil)
+    }
+
     @Test(arguments: ["glyf", "loca"])
     func `font missing TrueType outlines reads without them`(tag: String) throws {
         let font = try FontFace(data: Data.roboto(renamingTable: tag))
@@ -198,6 +237,19 @@ private extension Data {
         let directory = data.prefix(12 + 16 * Int(data[5]))
         let range = try #require(directory.firstRange(of: Data(tag.utf8)))
         data.replaceSubrange(range, with: Data("none".utf8))
+        return data
+    }
+
+    /// Roboto-Regular.ttf with the length of a table changed in the table directory
+    static func roboto(settingLengthOf tag: String, to length: Int) throws -> Data {
+        var data = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
+        let directory = data.prefix(12 + 16 * Int(data[5]))
+        let range = try #require(directory.firstRange(of: Data(tag.utf8)))
+        let offset = range.lowerBound + 12
+        data.replaceSubrange(
+            offset..<(offset + 4),
+            with: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: length >> $0) }
+        )
         return data
     }
 }

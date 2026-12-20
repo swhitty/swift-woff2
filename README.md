@@ -110,6 +110,16 @@ let font = try FontFace(filename: "Roboto-Regular.woff2")  // or FontFace(data:)
 font.fullName    // "Roboto"
 font.unitsPerEm  // 2048
 
+// Metrics are in font units, with y up
+font.ascender             // 1900, from hhea
+font.descender            // -500
+font.lineGap              // 0
+font.typographicAscender  // 1536, from OS/2; nil without an OS/2 table
+font.typographicDescender // -512
+font.typographicLineGap   // 102
+font.capHeight            // 1456, from OS/2 version 2 and later; else nil
+font.xHeight              // 1082
+
 // Outlines are in font units, with y up
 if let glyph = font.glyph(for: "A") {
     for segment in font.outline(of: glyph) {

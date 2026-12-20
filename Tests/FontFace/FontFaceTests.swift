@@ -52,6 +52,44 @@ struct FontFaceTests {
         #expect(silkscreen.familyName == "Silkscreen")
     }
 
+    @Test(arguments: [
+        // Roboto has an OS/2 table version 3
+        Metrics("Roboto-Regular.ttf", lineGap: 0, typographic: (1536, -512, 102), capHeight: 1456, xHeight: 1082),
+        // Silkscreen has an OS/2 table version 0, without cap or x-height
+        Metrics("Silkscreen-Regular.ttf", lineGap: 9, typographic: (1000, -250, 30), capHeight: nil, xHeight: nil),
+    ])
+    func `reads line metrics`(metrics: Metrics) throws {
+        let font = try FontFace.load(metrics.name)
+        #expect(font.lineGap == metrics.lineGap)
+        #expect(font.typographicAscender == metrics.typographicAscender)
+        #expect(font.typographicDescender == metrics.typographicDescender)
+        #expect(font.typographicLineGap == metrics.typographicLineGap)
+        #expect(font.capHeight == metrics.capHeight)
+        #expect(font.xHeight == metrics.xHeight)
+    }
+
+    struct Metrics: Sendable, CustomTestStringConvertible {
+        var name: String
+        var lineGap: Int
+        var typographicAscender: Int?
+        var typographicDescender: Int?
+        var typographicLineGap: Int?
+        var capHeight: Int?
+        var xHeight: Int?
+
+        init(_ name: String, lineGap: Int, typographic: (Int, Int, Int)?, capHeight: Int?, xHeight: Int?) {
+            self.name = name
+            self.lineGap = lineGap
+            self.typographicAscender = typographic?.0
+            self.typographicDescender = typographic?.1
+            self.typographicLineGap = typographic?.2
+            self.capHeight = capHeight
+            self.xHeight = xHeight
+        }
+
+        var testDescription: String { name }
+    }
+
     @Test(
         arguments: [
             ("A", 37, 1336),

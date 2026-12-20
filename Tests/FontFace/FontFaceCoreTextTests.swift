@@ -46,6 +46,22 @@ struct FontFaceCoreTextTests {
         #expect(CTFontGetGlyphCount(ctFont) == glyphCount)
     }
 
+    @Test(arguments: fonts.map(\.0))
+    func `line metrics match CoreText`(name: String) throws {
+        let font = try FontFace.load(name)
+        let ctFont = try makeCTFont(name, size: font.unitsPerEm)
+        #expect(font.ascender == Int(CTFontGetAscent(ctFont).rounded()))
+        #expect(font.descender == -Int(CTFontGetDescent(ctFont).rounded()))
+        #expect(font.lineGap == Int(CTFontGetLeading(ctFont).rounded()))
+        // CoreText reads these from OS/2 version 2 and later; for earlier versions it measures glyphs instead
+        if let capHeight = font.capHeight {
+            #expect(capHeight == Int(CTFontGetCapHeight(ctFont).rounded()))
+        }
+        if let xHeight = font.xHeight {
+            #expect(xHeight == Int(CTFontGetXHeight(ctFont).rounded()))
+        }
+    }
+
     @Test(arguments: glyphs)
     func `outline matches CoreText`(name: String, glyph: UInt16) throws {
         let font = try FontFace.load(name)

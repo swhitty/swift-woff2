@@ -44,6 +44,23 @@ public struct FontFace: Sendable {
     public let ascender: Int
     /// The `hhea` descender, in font units; negative below the baseline
     public let descender: Int
+    /// The `hhea` line gap, in font units: the space between one line's descender and the next line's ascender
+    public let lineGap: Int
+    /// The `OS/2` typographic ascender (`sTypoAscender`), in font units above the baseline; nil when the font has no
+    /// `OS/2` table or it's too short to hold it
+    public let typographicAscender: Int?
+    /// The `OS/2` typographic descender (`sTypoDescender`), in font units; negative below the baseline. Nil when the
+    /// font has no `OS/2` table or it's too short to hold it
+    public let typographicDescender: Int?
+    /// The `OS/2` typographic line gap (`sTypoLineGap`), in font units; nil when the font has no `OS/2` table or it's
+    /// too short to hold it
+    public let typographicLineGap: Int?
+    /// The height of capital letters (`OS/2` `sCapHeight`), in font units above the baseline; nil when the font has
+    /// no `OS/2` table, or one before version 2
+    public let capHeight: Int?
+    /// The height of lowercase letters such as x (`OS/2` `sxHeight`), in font units above the baseline; nil when the
+    /// font has no `OS/2` table, or one before version 2
+    public let xHeight: Int?
     /// The `OS/2` weight class, from 100 (thin) to 900 (black); 400 when the font has no `OS/2` table
     public let weight: Int
     /// Whether `OS/2` marks the font italic or oblique, or `head` marks it italic when there is no `OS/2`
@@ -153,13 +170,26 @@ public struct FontFace: Sendable {
 
         let fields = bytes.withUnsafeBytes { buffer in
             let reader = SFNTReader(bytes: buffer)
-            let os2 = tables["OS/2"].flatMap { $0.count >= 64 ? $0 : nil }
+            // OS/2 fields by the length of table that holds them: version 0 has fsSelection by 64 bytes and the
+            // typographic metrics by 74; version 2 adds sxHeight and sCapHeight at 86 and 88
+            let os2Table = tables["OS/2"]
+            let os2 = os2Table.flatMap { $0.count >= 64 ? $0 : nil }
+            let typographic = os2Table.flatMap { $0.count >= 74 ? $0.lowerBound : nil }
+            let version2 = os2Table.flatMap {
+                $0.count >= 90 && reader.uint16(at: $0.lowerBound) >= 2 ? $0.lowerBound : nil
+            }
             return (
                 unitsPerEm: reader.uint16(at: head.lowerBound + 18),
                 // head indexToLocFormat: 1 for long loca offsets
                 isLongLoca: reader.int16(at: head.lowerBound + 50) == 1,
                 ascender: reader.int16(at: hhea.lowerBound + 4),
                 descender: reader.int16(at: hhea.lowerBound + 6),
+                lineGap: reader.int16(at: hhea.lowerBound + 8),
+                typographicAscender: typographic.map { reader.int16(at: $0 + 68) },
+                typographicDescender: typographic.map { reader.int16(at: $0 + 70) },
+                typographicLineGap: typographic.map { reader.int16(at: $0 + 72) },
+                xHeight: version2.map { reader.int16(at: $0 + 86) },
+                capHeight: version2.map { reader.int16(at: $0 + 88) },
                 numberOfHMetrics: reader.uint16(at: hhea.lowerBound + 34),
                 glyphCount: reader.uint16(at: maxp.lowerBound + 4),
                 // OS/2 usWeightClass
@@ -193,6 +223,12 @@ public struct FontFace: Sendable {
         self.unitsPerEm = fields.unitsPerEm
         self.ascender = fields.ascender
         self.descender = fields.descender
+        self.lineGap = fields.lineGap
+        self.typographicAscender = fields.typographicAscender
+        self.typographicDescender = fields.typographicDescender
+        self.typographicLineGap = fields.typographicLineGap
+        self.capHeight = fields.capHeight
+        self.xHeight = fields.xHeight
         self.glyphCount = fields.glyphCount
         self.weight = fields.weight
         self.isItalic = fields.isItalic
