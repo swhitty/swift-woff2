@@ -76,7 +76,8 @@ final class FontCacheMutex: FontCaching, Sendable {
             }
 
             guard let cgFont = loader(),
-                  let postScriptName = cgFont.postScriptName as String? else {
+                let postScriptName = cgFont.postScriptName as String?
+            else {
                 return nil
             }
 
@@ -139,7 +140,8 @@ final class FontCacheLock: FontCaching, @unchecked Sendable {
         }
 
         guard let cgFont = loader(),
-              let postScriptName = cgFont.postScriptName as String? else {
+            let postScriptName = cgFont.postScriptName as String?
+        else {
             return nil
         }
 
@@ -168,4 +170,3 @@ final class FontCacheLock: FontCaching, @unchecked Sendable {
         return "\(bundleID):\(name)"
     }
 }
-
