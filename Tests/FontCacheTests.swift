@@ -87,7 +87,7 @@ struct FontCacheTests {
 
     @Test
     func `drops the least recently used data over budget`() throws {
-        let cache = FontCache(dataBudget: 200_000)
+        let cache = FontCache(budget: 200_000)
         let roboto = try FontCache.Key.data(Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf")))
         let silkscreen = try FontCache.Key.data(
             Data(contentsOf: Bundle.test.url(forResource: "Silkscreen-Regular.ttf"))
@@ -107,8 +107,8 @@ struct FontCacheTests {
     }
 
     @Test
-    func `never drops fonts loaded from a URL`() throws {
-        let cache = FontCache(dataBudget: 0)
+    func `keeps the newest font even over budget`() throws {
+        let cache = FontCache(budget: 0)
         let url = try FontCache.Key.url(Bundle.test.url(forResource: "Roboto-Regular.ttf"))
         let first = try FontCache.Key.data(Data(contentsOf: Bundle.test.url(forResource: "Silkscreen-Regular.ttf")))
         let second = try FontCache.Key.data(Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf")))
@@ -124,7 +124,46 @@ struct FontCacheTests {
         #expect(cache.contains(url))
     }
 
+    @Test
+    func `drops a WOFF2 file over budget`() throws {
+        let cache = FontCache(budget: 0)
+        let roboto = try FontCache.Key.url(Bundle.test.url(forResource: "Roboto-Regular.woff2"))
+        let silkscreen = try FontCache.Key.url(Bundle.test.url(forResource: "Silkscreen-Regular.woff2"))
+
+        _ = try cache.face(for: roboto)
+        #expect(cache.contains(roboto))
+        _ = try cache.face(for: silkscreen)
+        #expect(!cache.contains(roboto))
+        #expect(cache.contains(silkscreen))
+    }
+
+    @Test(arguments: ["Roboto-Regular.ttf", "SourceCodePro-Regular.otf"])
+    func `never drops a TrueType or OpenType file`(name: String) throws {
+        let cache = FontCache(budget: 0)
+        let file = try FontCache.Key.url(Bundle.test.url(forResource: name))
+        _ = try cache.face(for: file)
+        for other in ["Roboto-Regular.woff2", "Silkscreen-Regular.woff2"] {
+            _ = try cache.face(for: .url(Bundle.test.url(forResource: other)))
+        }
+        _ = try cache.face(for: .data(Data(contentsOf: Bundle.test.url(forResource: "Silkscreen-Regular.ttf"))))
+        #expect(cache.contains(file))
+    }
+
     #if canImport(CoreText)
+    @Test
+    func `dropped registered file is not registered again`() throws {
+        let cache = FontCache(budget: 0)
+        let roboto = try FontCache.Key.url(Bundle.test.url(forResource: "Roboto-Medium-Latin.woff2"))
+        let silkscreen = try FontCache.Key.url(Bundle.test.url(forResource: "Silkscreen-Regular.woff2"))
+        let name = try #require(cache.registeredPostScriptName(for: roboto))
+
+        _ = try cache.face(for: silkscreen)
+        #expect(!cache.contains(roboto))
+
+        #expect(cache.registeredPostScriptName(for: roboto) == name)
+        #expect(cache.isRegistered(roboto))
+    }
+
     @Test
     func `registers a font FontFace already loaded`() throws {
         let cache = FontCache()
@@ -160,7 +199,7 @@ struct FontCacheTests {
 
     @Test
     func `dropped data font is still registered`() throws {
-        let cache = FontCache(dataBudget: 0)
+        let cache = FontCache(budget: 0)
         let silkscreen = try FontCache.Key.data(
             Data(contentsOf: Bundle.test.url(forResource: "Silkscreen-Regular.ttf"))
         )

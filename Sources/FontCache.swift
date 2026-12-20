@@ -42,9 +42,16 @@ import CoreText
 /// OpenType bytes; `FontFace` is parsed from those bytes when it's first asked for. The second, only where CoreText
 /// is available, registers the bytes with CoreText when SwiftUI, UIKit or AppKit needs a font by name.
 ///
-/// Fonts loaded from a URL are kept for good: their files are memory-mapped, so the system can purge TrueType and
-/// OpenType pages under memory pressure. Fonts loaded from `Data` are kept up to `dataBudget` bytes, dropping the
-/// least recently used. A font stays registered with CoreText after it's dropped, and is never registered twice.
+/// Memory the system can't purge counts against `budget`, and the least recently used fonts are dropped to keep
+/// within it:
+/// - A TrueType or OpenType file loaded from a URL costs nothing and is never dropped: its bytes are the
+///   memory-mapped file, which the system can purge under memory pressure and read again.
+/// - A WOFF or WOFF2 file loaded from a URL costs its decoded bytes, which are on the heap. The mapped file is
+///   released once it's decoded.
+/// - A font passed as `Data` costs that data and any decoded bytes.
+///
+/// Registered fonts may be dropped too, since CoreText keeps the bytes of a font it has registered. A dropped font
+/// stays registered, and loading it again doesn't register it a second time.
 final class FontCache: @unchecked Sendable {
 
     static let shared = FontCache()
@@ -56,24 +63,25 @@ final class FontCache: @unchecked Sendable {
         case data(Data)
     }
 
-    /// The bytes of fonts loaded from `Data` that are kept, input and decoded bytes together
-    let dataBudget: Int
+    /// The bytes the cache keeps that the system can't purge, before it drops the least recently used fonts
+    let budget: Int
 
     private let lock = NSLock()
     private var entries = [Key: Entry]()
-    private var dataBytes = 0
+    /// The bytes counted against `budget`
+    private var size = 0
     private var clock = 0
     /// PostScript names of the fonts registered with CoreText, kept after their entries are dropped
     private var registeredNames = Set<String>()
 
-    init(dataBudget: Int = 32 * 1024 * 1024) {
-        self.dataBudget = dataBudget
+    init(budget: Int = 32 * 1024 * 1024) {
+        self.budget = budget
     }
 
     struct Entry {
         /// The TrueType or OpenType bytes
         let sfnt: Data
-        /// The bytes the entry holds, for the data budget
+        /// The bytes the entry holds that the system can't purge, counted against the budget
         let size: Int
         /// The `FontFace` read from `sfnt`, once it's asked for
         var face: Result<FontFace, FontFaceError>?
@@ -127,7 +135,8 @@ final class FontCache: @unchecked Sendable {
                 throw .resourceNotFound(url.lastPathComponent)
             }
             sfnt = try FontFace.decodeSFNT(data)
-            size = 0
+            // a TrueType or OpenType file stays mapped, while decoded WOFF or WOFF2 bytes are on the heap
+            size = sfnt.count == data.count ? 0 : sfnt.count
         case .data(let data):
             sfnt = try FontFace.decodeSFNT(data)
             // a TrueType font is kept as given, so its bytes are counted once
@@ -136,22 +145,21 @@ final class FontCache: @unchecked Sendable {
 
         let entry = Entry(sfnt: sfnt, size: size, lastUse: clock)
         entries[key] = entry
-        if case .data = key {
-            dataBytes += size
-            dropLeastRecentlyUsedData(keeping: key)
-        }
+        self.size += size
+        dropLeastRecentlyUsed(keeping: key)
         return entry
     }
 
-    /// Drops fonts loaded from `Data` until they fit the budget, except `key`. Call with the lock held.
-    private func dropLeastRecentlyUsedData(keeping key: Key) {
-        while dataBytes > dataBudget {
-            let oldest = entries.filter { candidate in
-                if case .data = candidate.key { candidate.key != key } else { false }
-            }.min { $0.value.lastUse < $1.value.lastUse }
+    /// Drops the least recently used fonts that count against the budget until the rest fit, except `key`, which
+    /// is kept even when it doesn't fit alone. Call with the lock held.
+    private func dropLeastRecentlyUsed(keeping key: Key) {
+        while size > budget {
+            let oldest = entries.filter { $0.value.size > 0 && $0.key != key }.min {
+                $0.value.lastUse < $1.value.lastUse
+            }
             guard let oldest else { return }
             entries[oldest.key] = nil
-            dataBytes -= oldest.value.size
+            size -= oldest.value.size
         }
     }
 
