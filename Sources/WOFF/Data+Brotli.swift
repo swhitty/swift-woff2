@@ -33,20 +33,11 @@ import Foundation
 
 #if canImport(Compression)
 import Compression
-#elseif SystemBrotli
+#elseif os(Linux)
 import CBrotli
 #endif
 
 extension Data {
-
-    /// Whether Brotli decompression is available on this platform.
-    static var isBrotliAvailable: Bool {
-        #if canImport(Compression) || SystemBrotli
-        return true
-        #else
-        return false
-        #endif
-    }
 
     /// Decompresses Brotli-compressed data.
     /// - Parameter decompressedSize: The size of the decompressed data.
@@ -55,10 +46,10 @@ extension Data {
     func decompressBrotli(decompressedSize: Int) throws(BrotliError) -> Data {
         #if canImport(Compression)
         return try _decompressBrotliCompression(decompressedSize: decompressedSize)
-        #elseif SystemBrotli
+        #elseif os(Linux)
         return try _decompressBrotliSystem(decompressedSize: decompressedSize)
         #else
-        throw .unavailable
+        throw .decompressionFailed
         #endif
     }
 
@@ -149,7 +140,7 @@ extension Data {
     }
     #endif
 
-    #if SystemBrotli && !canImport(Compression)
+    #if os(Linux) && !canImport(Compression)
     private func _decompressBrotliSystem(decompressedSize: Int) throws(BrotliError) -> Data {
         var decompressedData = Data(count: decompressedSize)
         var actualSize = decompressedSize
@@ -177,5 +168,4 @@ extension Data {
 
 enum BrotliError: Error {
     case decompressionFailed
-    case unavailable
 }

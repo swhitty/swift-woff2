@@ -52,7 +52,7 @@ struct WOFF2Tests {
         #expect(url == nil)
     }
 
-    @Test(.enabled(if: Data.isBrotliAvailable))
+    @Test
     func parses_WOFF2_from_Roboto() throws {
         let woff2 = try WOFF2(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
 
@@ -61,7 +61,7 @@ struct WOFF2Tests {
         #expect(woff2.fontData.count > 0)
     }
 
-    @Test(.enabled(if: Data.isBrotliAvailable))
+    @Test
     func extracts_postscript_name_from_Roboto() throws {
         let woff2 = try WOFF2(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
 
@@ -103,17 +103,7 @@ struct WOFF2Tests {
         }
     }
 
-    @Test(.enabled(if: !Data.isBrotliAvailable))
-    func `throws when Brotli is unavailable`() throws {
-        let data = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
-
-        #expect(throws: WOFF2Error.brotliUnavailable) {
-            try WOFF2(data: data)
-        }
-    }
-
     @Test(
-        .enabled(if: Data.isBrotliAvailable),
         arguments: [
             "Barrio-Regular.woff2",
             "EBGaramond-Regular.woff2",

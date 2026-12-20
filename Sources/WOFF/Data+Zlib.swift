@@ -33,7 +33,7 @@ import Foundation
 
 #if canImport(Compression)
 import Compression
-#elseif canImport(CZlib)
+#elseif os(Linux)
 import CZlib
 #endif
 
@@ -51,10 +51,10 @@ extension Data {
 
         #if canImport(Compression)
         return try _decompressZlibCompression(decompressedSize: decompressedSize)
-        #elseif canImport(CZlib)
+        #elseif os(Linux)
         return try _decompressZlibSystem(decompressedSize: decompressedSize)
         #else
-        throw .unavailable
+        throw .decompressionFailed
         #endif
     }
 
@@ -94,7 +94,7 @@ extension Data {
     }
     #endif
 
-    #if canImport(CZlib) && !canImport(Compression)
+    #if os(Linux) && !canImport(Compression)
     private func _decompressZlibSystem(decompressedSize: Int) throws(ZlibError) -> Data {
         guard let srcLength = uLong(exactly: count),
             var actualSize = uLong(exactly: decompressedSize)
@@ -127,5 +127,4 @@ extension Data {
 
 enum ZlibError: Error {
     case decompressionFailed
-    case unavailable
 }

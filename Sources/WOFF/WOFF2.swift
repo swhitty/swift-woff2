@@ -258,8 +258,6 @@ struct WOFF2 {
 
         do {
             return try compressedData.decompressBrotli(decompressedSize: totalSfntSize)
-        } catch .unavailable {
-            throw WOFF2Error.brotliUnavailable
         } catch {
             throw WOFF2Error.decompressionFailed
         }
@@ -803,9 +801,6 @@ enum WOFF2Error: Error {
     case invalidFormat
     case invalidCompressedData
     case decompressionFailed
-    /// Brotli decompression is unavailable on this platform.
-    /// On Linux, enable the `SystemBrotli` package trait and install `libbrotli-dev`.
-    case brotliUnavailable
     case unsupportedCFFTransform
     #if canImport(CoreGraphics)
     case invalidFontData

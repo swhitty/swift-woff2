@@ -13,19 +13,12 @@ let package = Package(
             targets: ["WOFF2"]
         )
     ],
-    traits: [
-        .trait(
-            name: "SystemBrotli",
-            description:
-                "Decodes WOFF2 with the system libbrotlidec where Apple's Compression framework is unavailable."
-        )
-    ],
     targets: [
         .target(
             name: "WOFF2",
             dependencies: [
-                .target(name: "CZlib", condition: .when(platforms: [.linux, .android])),
-                .target(name: "CBrotli", condition: .when(platforms: [.linux, .android], traits: ["SystemBrotli"])),
+                .target(name: "CZlib", condition: .when(platforms: [.linux])),
+                .target(name: "CBrotli", condition: .when(platforms: [.linux])),
             ],
             path: "Sources",
             exclude: ["CBrotli", "CZlib"],
@@ -39,6 +32,7 @@ let package = Package(
         .systemLibrary(
             name: "CBrotli",
             path: "Sources/CBrotli",
+            pkgConfig: "libbrotlidec",
             providers: [.apt(["libbrotli-dev"])]
         ),
         .testTarget(

@@ -33,7 +33,6 @@ import Foundation
 import Testing
 @testable import WOFF2
 
-@Suite(.enabled(if: Data.isBrotliAvailable))
 struct DataBrotliTests {
 
     @Test

@@ -53,6 +53,6 @@ jobs:
       - name: Version
         run: swift --version
       - name: Build
-        run: swift build --build-tests --traits SystemBrotli
+        run: swift build --build-tests
       - name: Test
-        run: swift test --skip-build --traits SystemBrotli
+        run: swift test --skip-build

@@ -29,15 +29,10 @@ dependencies: [
 
 ### Linux
 
-The package builds on Linux, where WOFF, TTF and OTF decoding uses the system zlib. WOFF2 needs Brotli, which on Linux comes from the system `libbrotlidec`: install `libbrotli-dev` and enable the `SystemBrotli` trait.
+On Linux the package decodes with the system zlib and Brotli libraries, so install the Brotli headers before building:
 
 ```bash
 apt-get install -y libbrotli-dev
-swift build --traits SystemBrotli
-```
-
-```swift
-.package(url: "https://github.com/swhitty/swift-woff2.git", from: "0.2.0", traits: ["SystemBrotli"])
 ```
 
 The `UIFont`, `NSFont` and SwiftUI `Font` extensions need CoreGraphics and CoreText, so they are available on Apple platforms only.
