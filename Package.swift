@@ -58,6 +58,7 @@ extension Array where Element == SwiftSetting {
             .enableUpcomingFeature("InferIsolatedConformances"),
             .enableUpcomingFeature("ImmutableWeakCaptures"),
             .swiftLanguageMode(.v6),
+            .treatAllWarnings(as: .error),
         ]
     }
 }
