@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+#if canImport(CoreText)
 import Foundation
 import CoreText
 import Synchronization
@@ -170,3 +171,4 @@ final class FontCacheLock: FontCaching, @unchecked Sendable {
         return "\(bundleID):\(name)"
     }
 }
+#endif

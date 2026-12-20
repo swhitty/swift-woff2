@@ -16,8 +16,24 @@ let package = Package(
     targets: [
         .target(
             name: "WOFF2",
+            dependencies: [
+                .target(name: "CZlib", condition: .when(platforms: [.linux])),
+                .target(name: "CBrotli", condition: .when(platforms: [.linux])),
+            ],
             path: "Sources",
+            exclude: ["CBrotli", "CZlib"],
             swiftSettings: .upcomingFeatures
+        ),
+        .systemLibrary(
+            name: "CZlib",
+            path: "Sources/CZlib",
+            providers: [.apt(["zlib1g-dev"])]
+        ),
+        .systemLibrary(
+            name: "CBrotli",
+            path: "Sources/CBrotli",
+            pkgConfig: "libbrotlidec",
+            providers: [.apt(["libbrotli-dev"])]
         ),
         .testTarget(
             name: "WOFF2Tests",

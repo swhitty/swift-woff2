@@ -29,7 +29,6 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(Compression)
 import Foundation
 import Testing
 @testable import WOFF2
@@ -303,4 +302,3 @@ private struct BitWriter {
         }
     }
 }
-#endif

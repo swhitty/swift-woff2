@@ -27,6 +27,16 @@ dependencies: [
 ]
 ```
 
+### Linux
+
+On Linux the package decodes with the system zlib and Brotli libraries, so install the Brotli headers before building:
+
+```bash
+apt-get install -y libbrotli-dev
+```
+
+The `UIFont`, `NSFont` and SwiftUI `Font` extensions need CoreGraphics and CoreText, so they are available on Apple platforms only.
+
 ## Usage
 
 The font format is auto-detected from the file contents, so the same API works for WOFF2, WOFF, TTF, and OTF files.
