@@ -34,7 +34,7 @@ jobs:
         timeout-minutes: 5
         run: swift test --skip-build --enable-code-coverage
       - name: Gather code coverage
-        run: xcrun llvm-cov export -format="lcov" .build/debug/swift-woff2PackageTests.xctest/Contents/MacOS/swift-woff2PackageTests -instr-profile .build/debug/codecov/default.profdata > coverage_report.lcov
+        run: xcrun llvm-cov export -format="lcov" .build/debug/WOFF2Tests.xctest/Contents/MacOS/WOFF2Tests -instr-profile .build/debug/codecov/default.profdata > coverage_report.lcov
       - name: Upload Coverage
         uses: codecov/codecov-action@v7
         with:
