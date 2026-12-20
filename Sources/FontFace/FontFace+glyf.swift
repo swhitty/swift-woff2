@@ -261,6 +261,9 @@ extension FontFace {
             let component = reader.uint16(at: offset + 2)
             offset += 4
             var local = Transform()
+            // The offset is applied after the component's scale or 2x2 transform, unscaled, which is the Microsoft
+            // default. SCALED_COMPONENT_OFFSET (0x0800) and UNSCALED_COMPONENT_OFFSET (0x1000) are ignored: a font
+            // that sets SCALED_COMPONENT_OFFSET, as some older Apple fonts do, places scaled components differently.
             if flags & 0x0001 != 0 {  // ARG_1_AND_2_ARE_WORDS
                 guard reader.contains(offset + 4) else { return }
                 local.tx = Double(reader.int16(at: offset))
