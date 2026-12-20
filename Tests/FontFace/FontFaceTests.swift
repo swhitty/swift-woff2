@@ -106,11 +106,28 @@ struct FontFaceTests {
     }
 
     @Test
-    func `CFF outlines are unsupported`() throws {
-        let data = try Data(contentsOf: Bundle.test.url(forResource: "SourceCodePro-Regular.otf"))
-        #expect(throws: FontFaceError.unsupportedOutlines) {
-            try FontFace(data: data)
-        }
+    func `reads a CFF font without its outlines`() throws {
+        let font = try FontFace.load("SourceCodePro-Regular.otf")
+        #expect(font.outlineFormat == .cff)
+        #expect(font.postScriptName == "SourceCodePro-Regular")
+        #expect(font.familyName == "Source Code Pro")
+        #expect(font.unitsPerEm == 1000)
+        #expect(font.ascender > 0)
+        #expect(font.descender < 0)
+
+        let glyph = try #require(font.glyph(for: "A"))
+        #expect(font.advance(of: glyph) == 600)
+        #expect(font.outline(of: glyph).isEmpty)
+
+        let layout = font.layout("AB", size: 10)
+        #expect(layout.glyphs.map(\.id) == ["A", "B"].compactMap { font.glyph(for: $0) })
+        #expect(layout.width == 12)
+        #expect(layout.missing.isEmpty)
+    }
+
+    @Test(arguments: ["Roboto-Regular.ttf", "Roboto-Regular.woff2", "Silkscreen-Regular.ttf"])
+    func `TrueType fonts report TrueType outlines`(name: String) throws {
+        #expect(try FontFace.load(name).outlineFormat == .trueType)
     }
 
     @Test(arguments: ["Roboto-Regular.woff", "Roboto-Regular.woff2", "Silkscreen-Regular.woff2"])

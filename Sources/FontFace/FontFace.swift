@@ -34,8 +34,8 @@ public import Foundation
 /// The metrics, names, glyphs and outlines of a font, read straight from its tables.
 ///
 /// It needs no CoreText, CoreGraphics or Compression, so it works on Linux too. It reads TrueType and OpenType
-/// fonts, and WOFF and WOFF2 fonts where they can be decompressed. Outlines come from the TrueType `glyf` table;
-/// fonts with CFF or CFF2 outlines throw ``FontFaceError/unsupportedOutlines``. There is no hinting.
+/// fonts, and WOFF and WOFF2 fonts where they can be decompressed. Metrics, names, glyphs and layout work for every
+/// font; outlines are read only from the TrueType `glyf` table (see ``outlineFormat``). There is no hinting.
 public struct FontFace: Sendable {
 
     /// The font units in one em
@@ -56,34 +56,42 @@ public struct FontFace: Sendable {
     public let postScriptName: String?
     /// The number of glyphs in the font, from `maxp`
     public let glyphCount: Int
+    /// The kind of outlines the font has, and so whether ``outline(of:)`` can read them
+    public let outlineFormat: OutlineFormat
+
+    /// The kind of outlines a font has
+    public enum OutlineFormat: Hashable, Sendable {
+        /// TrueType quadratic outlines in the `glyf` table, which ``FontFace/outline(of:)`` reads
+        case trueType
+        /// PostScript outlines in a `CFF ` or `CFF2` table, which are not read: ``FontFace/outline(of:)`` is empty
+        case cff
+        /// No outlines that can be read, such as a font of `sbix` or `CBDT` bitmaps: ``FontFace/outline(of:)`` is
+        /// empty
+        case none
+    }
 
     /// The font's bytes and where its tables are, in a class so that describing a font doesn't list every byte
     final class Storage: Sendable {
         /// The TrueType or OpenType bytes, kept as given so that a memory-mapped font stays mapped
         let bytes: Data
-        let glyf: Range<Int>
-        let loca: Range<Int>
+        /// The `glyf` and `loca` tables, when the font has TrueType outlines
+        let trueTypeOutlines: TrueTypeOutlines?
         let hmtx: Range<Int>
         let characterMap: CharacterMap?
         let numberOfHMetrics: Int
-        let isLongLoca: Bool
 
         init(
             bytes: Data,
-            glyf: Range<Int>,
-            loca: Range<Int>,
+            trueTypeOutlines: TrueTypeOutlines?,
             hmtx: Range<Int>,
             characterMap: CharacterMap?,
-            numberOfHMetrics: Int,
-            isLongLoca: Bool
+            numberOfHMetrics: Int
         ) {
             self.bytes = bytes
-            self.glyf = glyf
-            self.loca = loca
+            self.trueTypeOutlines = trueTypeOutlines
             self.hmtx = hmtx
             self.characterMap = characterMap
             self.numberOfHMetrics = numberOfHMetrics
-            self.isLongLoca = isLongLoca
         }
 
         func withReader<Result>(_ body: (SFNTReader) -> Result) -> Result {
@@ -93,12 +101,9 @@ public struct FontFace: Sendable {
 
     let storage: Storage
 
-    var glyf: Range<Int> { storage.glyf }
-    var loca: Range<Int> { storage.loca }
     var hmtx: Range<Int> { storage.hmtx }
     var characterMap: CharacterMap? { storage.characterMap }
     var numberOfHMetrics: Int { storage.numberOfHMetrics }
-    var isLongLoca: Bool { storage.isLongLoca }
 
     /// Reads a TrueType (`.ttf`), OpenType (`.otf`), WOFF or WOFF2 font.
     ///
@@ -140,14 +145,10 @@ public struct FontFace: Sendable {
             return range
         }
 
-        guard tables["glyf"] != nil else {
-            throw tables["CFF "] != nil || tables["CFF2"] != nil ? .unsupportedOutlines : .missingTable("glyf")
-        }
+        // only what metrics and layout need: outlines are optional
         let head = try table("head", minimum: 54)
         let hhea = try table("hhea", minimum: 36)
         let maxp = try table("maxp", minimum: 6)
-        let glyf = try table("glyf")
-        let loca = try table("loca")
         let hmtx = try table("hmtx")
 
         let fields = bytes.withUnsafeBytes { buffer in
@@ -155,6 +156,7 @@ public struct FontFace: Sendable {
             let os2 = tables["OS/2"].flatMap { $0.count >= 64 ? $0 : nil }
             return (
                 unitsPerEm: reader.uint16(at: head.lowerBound + 18),
+                // head indexToLocFormat: 1 for long loca offsets
                 isLongLoca: reader.int16(at: head.lowerBound + 50) == 1,
                 ascender: reader.int16(at: hhea.lowerBound + 4),
                 descender: reader.int16(at: hhea.lowerBound + 6),
@@ -171,14 +173,22 @@ public struct FontFace: Sendable {
         }
         guard fields.unitsPerEm > 0, fields.glyphCount > 0, fields.numberOfHMetrics > 0 else { throw .invalidData }
 
+        let trueTypeOutlines = tables["glyf"].flatMap { glyf in
+            tables["loca"].map { TrueTypeOutlines(glyf: glyf, loca: $0, isLongLoca: fields.isLongLoca) }
+        }
+        if trueTypeOutlines != nil {
+            self.outlineFormat = .trueType
+        } else if tables["CFF "] != nil || tables["CFF2"] != nil {
+            self.outlineFormat = .cff
+        } else {
+            self.outlineFormat = .none
+        }
         self.storage = Storage(
             bytes: bytes,
-            glyf: glyf,
-            loca: loca,
+            trueTypeOutlines: trueTypeOutlines,
             hmtx: hmtx,
             characterMap: fields.characterMap,
-            numberOfHMetrics: fields.numberOfHMetrics,
-            isLongLoca: fields.isLongLoca
+            numberOfHMetrics: fields.numberOfHMetrics
         )
         self.unitsPerEm = fields.unitsPerEm
         self.ascender = fields.ascender
@@ -217,7 +227,9 @@ public struct FontFace: Sendable {
     }
 
     /// The outline of a glyph, in font units with y up. The components of a composite glyph are placed by their
-    /// offsets and transforms. Empty for a glyph with no outline, like a space, or one the font doesn't have.
+    /// offsets and transforms. Empty for a glyph with no outline, like a space, or one the font doesn't have, and for
+    /// every glyph of a font whose ``outlineFormat`` is not ``OutlineFormat/trueType``: CFF and bitmap outlines are not
+    /// read.
     public func outline(of glyph: GlyphID) -> GlyphOutline {
         var segments = [GlyphOutline.Segment]()
         var budget = OutlineBudget()

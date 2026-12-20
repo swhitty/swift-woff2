@@ -65,17 +65,23 @@ struct FontFaceMalformedTests {
         }
     }
 
-    @Test(arguments: ["glyf", "head", "hhea", "maxp", "hmtx", "loca"])
+    @Test(arguments: ["head", "hhea", "maxp", "hmtx"])
     func `rejects font missing a table`(tag: String) throws {
-        var data = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
-        // rename the table in the table directory
-        let directory = data.prefix(12 + 16 * Int(data[5]))
-        let range = try #require(directory.firstRange(of: Data(tag.utf8)))
-        data.replaceSubrange(range, with: Data("none".utf8))
-
+        let data = try Data.roboto(renamingTable: tag)
         #expect(throws: FontFaceError.missingTable(tag)) {
             try FontFace(data: data)
         }
+    }
+
+    @Test(arguments: ["glyf", "loca"])
+    func `font missing TrueType outlines reads without them`(tag: String) throws {
+        let font = try FontFace(data: Data.roboto(renamingTable: tag))
+        #expect(font.outlineFormat == .none)
+        #expect(font.postScriptName == "RobotoRegular")
+        let glyph = try #require(font.glyph(for: "A"))
+        #expect(font.advance(of: glyph) > 0)
+        #expect(font.outline(of: glyph).isEmpty)
+        #expect(font.layout("AO").glyphs.count == 2)
     }
 
     @Test
@@ -181,6 +187,18 @@ private struct TestFont {
             offset += padded.count
         }
         return Data(font + contents)
+    }
+}
+
+private extension Data {
+
+    /// Roboto-Regular.ttf with a table renamed in the table directory, so it reads as missing
+    static func roboto(renamingTable tag: String) throws -> Data {
+        var data = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
+        let directory = data.prefix(12 + 16 * Int(data[5]))
+        let range = try #require(directory.firstRange(of: Data(tag.utf8)))
+        data.replaceSubrange(range, with: Data("none".utf8))
+        return data
     }
 }
 

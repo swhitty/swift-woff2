@@ -39,6 +39,4 @@ public enum FontFaceError: Error, Hashable, Sendable {
     case invalidData
     /// The font lacks a table it needs, named by its tag
     case missingTable(String)
-    /// The font has CFF or CFF2 (PostScript) outlines, which are not read, and no TrueType `glyf` outlines
-    case unsupportedOutlines
 }

@@ -139,7 +139,7 @@ layout.missing  // scalars the font has no glyph for, drawn as .notdef
 
 Limits:
 
-- Outlines come from TrueType `glyf` tables only. Fonts with CFF or CFF2 (PostScript) outlines throw `FontFaceError.unsupportedOutlines`.
+- Outlines come from TrueType `glyf` tables only. Fonts with CFF or CFF2 (PostScript) outlines, or only bitmaps (`sbix`, `CBDT`), still read their metrics, names, glyphs and layout, but `outline(of:)` is empty for them. `font.outlineFormat` is `.trueType`, `.cff` or `.none`.
 - TrueType collections (`.ttc`) are not supported.
 - Layout is one glyph per Unicode scalar from `cmap`, placed by advance width. There is no kerning, no ligatures or other GSUB/GPOS features, no mark positioning and no bidirectional text.
 - WOFF and WOFF2 fonts are decoded on Apple platforms and on Linux, where `libbrotli-dev` must be installed. Other platforms can read TTF and OTF only.

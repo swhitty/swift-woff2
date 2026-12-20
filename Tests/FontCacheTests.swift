@@ -78,12 +78,10 @@ struct FontCacheTests {
     }
 
     @Test
-    func `keeps a font FontFace can't read`() throws {
+    func `keeps a CFF font`() throws {
         let cache = FontCache()
         let key = try FontCache.Key.url(Bundle.test.url(forResource: "SourceCodePro-Regular.otf"))
-        #expect(throws: FontFaceError.unsupportedOutlines) {
-            try cache.face(for: key)
-        }
+        #expect(try cache.face(for: key).outlineFormat == .cff)
         #expect(cache.contains(key))
     }
 
@@ -152,13 +150,12 @@ struct FontCacheTests {
     }
 
     @Test
-    func `registers a CFF font FontFace can't read`() throws {
+    func `registers a CFF font`() throws {
         let cache = FontCache()
         let key = try FontCache.Key.url(Bundle.test.url(forResource: "SourceCodePro-Regular.otf"))
-        #expect(cache.registeredPostScriptName(for: key) != nil)
-        #expect(throws: FontFaceError.unsupportedOutlines) {
-            try cache.face(for: key)
-        }
+        #expect(cache.registeredPostScriptName(for: key) == "SourceCodePro-Regular")
+        #expect(cache.isRegistered(key))
+        #expect(try cache.face(for: key).outlineFormat == .cff)
     }
 
     @Test

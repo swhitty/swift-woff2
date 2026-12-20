@@ -33,6 +33,14 @@
 
 extension FontFace {
 
+    /// Where a font's TrueType outlines are
+    struct TrueTypeOutlines {
+        let glyf: Range<Int>
+        let loca: Range<Int>
+        /// `loca` holds 32-bit offsets, rather than 16-bit offsets halved
+        let isLongLoca: Bool
+    }
+
     /// A limit on the work one outline can take. A composite glyph's components can themselves be composites that
     /// repeat a glyph many times, so a malformed font could ask for far more than the depth limit alone prevents.
     struct OutlineBudget {
@@ -63,12 +71,13 @@ extension FontFace {
         }
     }
 
-    /// The bytes of a glyph in `glyf`, nil when it has none
+    /// The bytes of a glyph in `glyf`, nil when it has none or the font has no TrueType outlines
     func glyphRange(_ glyph: Int, reader: SFNTReader) -> Range<Int>? {
-        guard glyph >= 0, glyph < glyphCount else { return nil }
+        guard let outlines = storage.trueTypeOutlines, glyph >= 0, glyph < glyphCount else { return nil }
+        let (glyf, loca) = (outlines.glyf, outlines.loca)
         let start: Int
         let end: Int
-        if isLongLoca {
+        if outlines.isLongLoca {
             let offset = loca.lowerBound + glyph * 4
             guard offset + 8 <= loca.upperBound,
                 let first = reader.uint32(at: offset),
