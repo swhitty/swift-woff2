@@ -29,8 +29,6 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-import Foundation
-
 /// Big-endian reads of font tables that return 0 outside the readable bytes, so a malformed font reads as an empty
 /// one instead of trapping. It reads the font's bytes in place, so a memory-mapped font isn't copied, and it can't
 /// outlive them: the reader is non-escapable, so it lives no longer than the span it reads.
@@ -81,15 +79,5 @@ struct SFNTReader: ~Escapable {
             UInt32(bytes[offset]) << 24 | UInt32(bytes[offset + 1]) << 16 | UInt32(bytes[offset + 2]) << 8
             | UInt32(bytes[offset + 3])
         return Int(exactly: value)
-    }
-}
-
-extension Data {
-
-    /// Reads the bytes with an ``SFNTReader`` that can't escape `body`
-    func withSFNTReader<Result>(_ body: (borrowing SFNTReader) -> Result) -> Result {
-        withUnsafeBytes { buffer in
-            body(SFNTReader(bytes: buffer.assumingMemoryBound(to: UInt8.self).span))
-        }
     }
 }
