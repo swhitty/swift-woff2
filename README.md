@@ -106,7 +106,7 @@ textField.font = NSFont(data: fontData, size: 16)
 ```swift
 import WOFF2
 
-let font = try FontFace(data: fontData)
+let font = try FontFace(filename: "Roboto-Regular.woff2")  // or FontFace(data:), FontFace(contentsOf:)
 font.fullName    // "Roboto"
 font.unitsPerEm  // 2048
 
@@ -122,6 +122,8 @@ if let glyph = font.glyph(for: "A") {
     }
 }
 ```
+
+Fonts are cached, and `FontFace` shares its cache with `Font.custom(filename:)`, `UIFont` and `NSFont`, so a font both drawn by SwiftUI and read as a `FontFace` is loaded and decoded once. Font files are memory-mapped and kept; fonts passed as `Data` are kept up to 32 MB, dropping the least recently used.
 
 Lay out a string on one line, scaled to a font size:
 

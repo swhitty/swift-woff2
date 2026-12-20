@@ -29,146 +29,185 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(CoreText)
 import Foundation
+
+#if canImport(CoreText)
 import CoreText
-import Synchronization
+#endif
 
-/// Namespace for font cache access
-enum FontCache {
+/// The fonts loaded by `FontFace` and by the SwiftUI, UIKit and AppKit extensions, shared so that each font is read
+/// and decoded once.
+///
+/// Loading has two stages. The first, on every platform, reads the font and decodes WOFF or WOFF2 to TrueType or
+/// OpenType bytes; `FontFace` is parsed from those bytes when it's first asked for. The second, only where CoreText
+/// is available, registers the bytes with CoreText when SwiftUI, UIKit or AppKit needs a font by name.
+///
+/// Fonts loaded from a URL are kept for good: their files are memory-mapped, so the system can purge TrueType and
+/// OpenType pages under memory pressure. Fonts loaded from `Data` are kept up to `dataBudget` bytes, dropping the
+/// least recently used. A font stays registered with CoreText after it's dropped, and is never registered twice.
+final class FontCache: @unchecked Sendable {
 
-    /// Returns the shared font cache, using Mutex on macOS 15+ or NSLock on older platforms
-    static var shared: some FontCaching {
-        if #available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-            return FontCacheMutex.shared
-        } else {
-            return FontCacheLock.shared
-        }
-    }
-}
+    static let shared = FontCache()
 
-/// Font cache interface
-protocol FontCaching: Sendable {
-    func postScriptName(forResource name: String, in bundle: Bundle, loader: () -> CGFont?) -> String?
-    func register(_ cgFont: CGFont)
-}
-
-// MARK: - Mutex-based cache (macOS 15+)
-
-@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
-final class FontCacheMutex: FontCaching, Sendable {
-
-    static let shared = FontCacheMutex()
-
-    private let storage = Mutex(Storage())
-
-    private init() {}
-
-    func postScriptName(
-        forResource name: String,
-        in bundle: Bundle,
-        loader: () -> CGFont?
-    ) -> String? {
-        let key = Self.makeResourceKey(name: name, bundle: bundle)
-
-        return storage.withLock { storage in
-            if let cached = storage.resourceCache[key] {
-                return cached
-            }
-
-            guard let cgFont = loader(),
-                let postScriptName = cgFont.postScriptName as String?
-            else {
-                return nil
-            }
-
-            storage.registerIfNeeded(cgFont, postScriptName: postScriptName)
-            storage.resourceCache[key] = postScriptName
-            return postScriptName
-        }
+    enum Key: Hashable, Sendable {
+        /// A font file, read memory-mapped
+        case url(URL)
+        /// Font data passed in directly
+        case data(Data)
     }
 
-    func register(_ cgFont: CGFont) {
-        guard let postScriptName = cgFont.postScriptName as String? else {
-            return
-        }
-        storage.withLock { storage in
-            storage.registerIfNeeded(cgFont, postScriptName: postScriptName)
-        }
-    }
+    /// The bytes of fonts loaded from `Data` that are kept, input and decoded bytes together
+    let dataBudget: Int
 
-    private static func makeResourceKey(name: String, bundle: Bundle) -> String {
-        let bundleID = bundle.bundleIdentifier ?? bundle.bundlePath
-        return "\(bundleID):\(name)"
-    }
-
-    private struct Storage: Sendable {
-        var registeredFonts: Set<String> = []
-        var resourceCache: [String: String] = [:]
-
-        mutating func registerIfNeeded(_ cgFont: CGFont, postScriptName: String) {
-            guard !registeredFonts.contains(postScriptName) else { return }
-            CTFontManagerRegisterGraphicsFont(cgFont, nil)
-            registeredFonts.insert(postScriptName)
-        }
-    }
-}
-
-// MARK: - NSLock-based cache (older platforms)
-
-final class FontCacheLock: FontCaching, @unchecked Sendable {
-
-    static let shared = FontCacheLock()
-
-    private var registeredFonts: Set<String> = []
-    private var resourceCache: [String: String] = [:]
     private let lock = NSLock()
+    private var entries = [Key: Entry]()
+    private var dataBytes = 0
+    private var clock = 0
+    /// PostScript names of the fonts registered with CoreText, kept after their entries are dropped
+    private var registeredNames = Set<String>()
 
-    private init() {}
+    init(dataBudget: Int = 32 * 1024 * 1024) {
+        self.dataBudget = dataBudget
+    }
 
-    func postScriptName(
-        forResource name: String,
-        in bundle: Bundle,
-        loader: () -> CGFont?
-    ) -> String? {
-        let key = Self.makeResourceKey(name: name, bundle: bundle)
+    struct Entry {
+        /// The TrueType or OpenType bytes
+        let sfnt: Data
+        /// The bytes the entry holds, for the data budget
+        let size: Int
+        /// The `FontFace` read from `sfnt`, once it's asked for
+        var face: Result<FontFace, FontFaceError>?
+        /// Whether the font is registered with CoreText
+        var isRegistered = false
+        /// CoreText's PostScript name for the font, once it's registered
+        var postScriptName: String?
+        /// When the entry was last used, to drop the least recently used
+        var lastUse = 0
+    }
 
+    // MARK: - Stage 1: load and decode
+
+    /// The `FontFace` for a font, loading and decoding it the first time
+    func face(for key: Key) throws(FontFaceError) -> FontFace {
         lock.lock()
         defer { lock.unlock() }
+        var entry = try loadEntry(for: key)
+        let face: Result<FontFace, FontFaceError>
+        if let cached = entry.face {
+            face = cached
+        } else {
+            do throws(FontFaceError) {
+                face = .success(try FontFace(sfnt: entry.sfnt))
+            } catch {
+                face = .failure(error)
+            }
+            entry.face = face
+            entries[key] = entry
+        }
+        return try face.get()
+    }
 
-        if let cached = resourceCache[key] {
-            return cached
+    /// The entry for a font, loading and decoding it the first time. Call with the lock held.
+    private func loadEntry(for key: Key) throws(FontFaceError) -> Entry {
+        clock += 1
+        if var entry = entries[key] {
+            entry.lastUse = clock
+            entries[key] = entry
+            return entry
         }
 
-        guard let cgFont = loader(),
+        let sfnt: Data
+        let size: Int
+        switch key {
+        case .url(let url):
+            let data: Data
+            do {
+                data = try Data(contentsOf: url, options: .mappedIfSafe)
+            } catch {
+                throw .resourceNotFound(url.lastPathComponent)
+            }
+            sfnt = try FontFace.decodeSFNT(data)
+            size = 0
+        case .data(let data):
+            sfnt = try FontFace.decodeSFNT(data)
+            // a TrueType font is kept as given, so its bytes are counted once
+            size = data.count + (sfnt.count == data.count ? 0 : sfnt.count)
+        }
+
+        let entry = Entry(sfnt: sfnt, size: size, lastUse: clock)
+        entries[key] = entry
+        if case .data = key {
+            dataBytes += size
+            dropLeastRecentlyUsedData(keeping: key)
+        }
+        return entry
+    }
+
+    /// Drops fonts loaded from `Data` until they fit the budget, except `key`. Call with the lock held.
+    private func dropLeastRecentlyUsedData(keeping key: Key) {
+        while dataBytes > dataBudget {
+            let oldest = entries.filter { candidate in
+                if case .data = candidate.key { candidate.key != key } else { false }
+            }.min { $0.value.lastUse < $1.value.lastUse }
+            guard let oldest else { return }
+            entries[oldest.key] = nil
+            dataBytes -= oldest.value.size
+        }
+    }
+
+    // MARK: - Inspection
+
+    /// Whether the cache holds a font
+    func contains(_ key: Key) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries[key] != nil
+    }
+
+    /// Whether a font in the cache is registered with CoreText
+    func isRegistered(_ key: Key) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries[key]?.isRegistered ?? false
+    }
+}
+
+extension FontCache.Key {
+
+    /// The key of a font file in a bundle, or nil when the bundle doesn't have it
+    static func resource(_ name: String, in bundle: Bundle) -> Self? {
+        bundle.url(forResource: name, withExtension: nil).map { .url($0.standardizedFileURL) }
+    }
+}
+
+// MARK: - Stage 2: register with CoreText
+
+#if canImport(CoreText)
+extension FontCache {
+
+    /// The PostScript name to ask CoreText for a font by, loading the font and registering it the first time;
+    /// nil when it can't be loaded or CoreText can't read it
+    func registeredPostScriptName(for key: Key) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard var entry = try? loadEntry(for: key) else { return nil }
+        if entry.isRegistered {
+            return entry.postScriptName
+        }
+        guard let provider = CGDataProvider(data: entry.sfnt as CFData),
+            let cgFont = CGFont(provider),
             let postScriptName = cgFont.postScriptName as String?
         else {
             return nil
         }
-
-        registerIfNeeded(cgFont, postScriptName: postScriptName)
-        resourceCache[key] = postScriptName
-        return postScriptName
-    }
-
-    func register(_ cgFont: CGFont) {
-        guard let postScriptName = cgFont.postScriptName as String? else {
-            return
+        // another key may have registered the same font
+        if registeredNames.insert(postScriptName).inserted {
+            CTFontManagerRegisterGraphicsFont(cgFont, nil)
         }
-        lock.lock()
-        defer { lock.unlock() }
-        registerIfNeeded(cgFont, postScriptName: postScriptName)
-    }
-
-    private func registerIfNeeded(_ cgFont: CGFont, postScriptName: String) {
-        guard !registeredFonts.contains(postScriptName) else { return }
-        CTFontManagerRegisterGraphicsFont(cgFont, nil)
-        registeredFonts.insert(postScriptName)
-    }
-
-    private static func makeResourceKey(name: String, bundle: Bundle) -> String {
-        let bundleID = bundle.bundleIdentifier ?? bundle.bundlePath
-        return "\(bundleID):\(name)"
+        entry.isRegistered = true
+        entry.postScriptName = postScriptName
+        entries[key] = entry
+        return postScriptName
     }
 }
 #endif

@@ -31,6 +31,8 @@
 
 /// Why a font could not be read
 public enum FontFaceError: Error, Hashable, Sendable {
+    /// There is no font file with this name in the bundle, or at the URL, or it couldn't be read
+    case resourceNotFound(String)
     /// The data is not a TrueType, OpenType, WOFF or WOFF2 font. TrueType collections (`.ttc`) are not supported.
     case unsupportedFormat
     /// The font's header or tables are malformed, or its WOFF or WOFF2 data could not be decompressed

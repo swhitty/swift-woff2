@@ -30,16 +30,21 @@
 //
 
 /// Big-endian reads of font tables that return 0 outside the readable bytes, so a malformed font reads as an empty
-/// one instead of trapping.
+/// one instead of trapping. It reads the font's bytes in place, so a memory-mapped font isn't copied.
 struct SFNTReader {
 
-    let bytes: [UInt8]
+    let bytes: UnsafeRawBufferPointer
     /// The end of the readable bytes
     let limit: Int
 
-    init(bytes: [UInt8], limit: Int? = nil) {
+    init(bytes: UnsafeRawBufferPointer, limit: Int? = nil) {
         self.bytes = bytes
         self.limit = min(limit ?? bytes.count, bytes.count)
+    }
+
+    /// A reader of the same bytes that stops at `end`
+    func limited(to end: Int) -> SFNTReader {
+        SFNTReader(bytes: bytes, limit: min(end, limit))
     }
 
     /// Whether the bytes before `end` can be read

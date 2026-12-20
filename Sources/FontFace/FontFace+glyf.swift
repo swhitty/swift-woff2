@@ -64,9 +64,8 @@ extension FontFace {
     }
 
     /// The bytes of a glyph in `glyf`, nil when it has none
-    func glyphRange(_ glyph: Int) -> Range<Int>? {
+    func glyphRange(_ glyph: Int, reader: SFNTReader) -> Range<Int>? {
         guard glyph >= 0, glyph < glyphCount else { return nil }
-        let reader = SFNTReader(bytes: bytes)
         let start: Int
         let end: Int
         if isLongLoca {
@@ -89,19 +88,20 @@ extension FontFace {
 
     func appendOutline(
         of glyph: Int,
+        reader: SFNTReader,
         transform: Transform,
         depth: Int,
         budget: inout OutlineBudget,
         to segments: inout [GlyphOutline.Segment]
     ) {
-        guard depth < 8, let range = glyphRange(glyph), range.count >= 10 else { return }
-        let reader = SFNTReader(bytes: bytes, limit: range.upperBound)
-        let contourCount = reader.int16(at: range.lowerBound)
+        guard depth < 8, let range = glyphRange(glyph, reader: reader), range.count >= 10 else { return }
+        let glyphReader = reader.limited(to: range.upperBound)
+        let contourCount = glyphReader.int16(at: range.lowerBound)
         if contourCount >= 0 {
             appendSimpleOutline(
                 contourCount,
                 at: range.lowerBound + 10,
-                reader: reader,
+                reader: glyphReader,
                 transform: transform,
                 budget: &budget,
                 to: &segments
@@ -109,7 +109,7 @@ extension FontFace {
         } else {
             appendCompositeOutline(
                 at: range.lowerBound + 10,
-                reader: reader,
+                reader: glyphReader,
                 transform: transform,
                 depth: depth,
                 budget: &budget,
@@ -287,8 +287,10 @@ extension FontFace {
                 local.d = f2dot14(offset + 6)
                 offset += 8
             }
+            // components are read from the whole font, not just this glyph
             appendOutline(
                 of: component,
+                reader: SFNTReader(bytes: reader.bytes),
                 transform: transform.concatenating(local),
                 depth: depth + 1,
                 budget: &budget,

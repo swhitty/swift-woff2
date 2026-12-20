@@ -59,7 +59,8 @@ public struct FontFace: Sendable {
 
     /// The font's bytes and where its tables are, in a class so that describing a font doesn't list every byte
     final class Storage: Sendable {
-        let bytes: [UInt8]
+        /// The TrueType or OpenType bytes, kept as given so that a memory-mapped font stays mapped
+        let bytes: Data
         let glyf: Range<Int>
         let loca: Range<Int>
         let hmtx: Range<Int>
@@ -68,7 +69,7 @@ public struct FontFace: Sendable {
         let isLongLoca: Bool
 
         init(
-            bytes: [UInt8],
+            bytes: Data,
             glyf: Range<Int>,
             loca: Range<Int>,
             hmtx: Range<Int>,
@@ -84,11 +85,14 @@ public struct FontFace: Sendable {
             self.numberOfHMetrics = numberOfHMetrics
             self.isLongLoca = isLongLoca
         }
+
+        func withReader<Result>(_ body: (SFNTReader) -> Result) -> Result {
+            bytes.withUnsafeBytes { body(SFNTReader(bytes: $0)) }
+        }
     }
 
     let storage: Storage
 
-    var bytes: [UInt8] { storage.bytes }
     var glyf: Range<Int> { storage.glyf }
     var loca: Range<Int> { storage.loca }
     var hmtx: Range<Int> { storage.hmtx }
@@ -97,9 +101,39 @@ public struct FontFace: Sendable {
     var isLongLoca: Bool { storage.isLongLoca }
 
     /// Reads a TrueType (`.ttf`), OpenType (`.otf`), WOFF or WOFF2 font.
+    ///
+    /// Fonts are cached, so reading the same data again returns the font already read, and a font that SwiftUI,
+    /// UIKit or AppKit loaded from the same data is decoded only once.
     /// - Throws: ``FontFaceError`` when the data is not a font this can read.
     public init(data: Data) throws(FontFaceError) {
-        let bytes = try Self.decodeSFNT(data)
+        self = try FontCache.shared.face(for: .data(data))
+    }
+
+    /// Reads a TrueType (`.ttf`), OpenType (`.otf`), WOFF or WOFF2 font file, memory-mapped.
+    ///
+    /// Fonts are cached by URL, shared with SwiftUI, UIKit and AppKit fonts loaded from the same file.
+    /// - Throws: ``FontFaceError/resourceNotFound(_:)`` when the file can't be read, or another ``FontFaceError``
+    ///   when it is not a font this can read.
+    public init(contentsOf url: URL) throws(FontFaceError) {
+        self = try FontCache.shared.face(for: .url(url.standardizedFileURL))
+    }
+
+    /// Reads a TrueType (`.ttf`), OpenType (`.otf`), WOFF or WOFF2 font file in a bundle, memory-mapped.
+    ///
+    /// Fonts are cached, shared with `Font.custom(filename:)`, `UIFont(filename:)` and `NSFont(filename:)`, so a font
+    /// both drawn by SwiftUI and read here is loaded and decoded once.
+    /// - Parameters:
+    ///   - filename: The filename of the font, such as `"Roboto-Regular.woff2"`.
+    ///   - bundle: The bundle containing the font file.
+    /// - Throws: ``FontFaceError/resourceNotFound(_:)`` when the bundle has no such file, or another
+    ///   ``FontFaceError`` when it is not a font this can read.
+    public init(filename: String, in bundle: Bundle = .main) throws(FontFaceError) {
+        guard let key = FontCache.Key.resource(filename, in: bundle) else { throw .resourceNotFound(filename) }
+        self = try FontCache.shared.face(for: key)
+    }
+
+    /// Reads a TrueType or OpenType font from its bytes, already decoded from WOFF or WOFF2.
+    init(sfnt bytes: Data) throws(FontFaceError) {
         let tables = try Self.readTableDirectory(bytes)
         func table(_ tag: String, minimum: Int = 0) throws(FontFaceError) -> Range<Int> {
             guard let range = tables[tag], range.count >= minimum else { throw .missingTable(tag) }
@@ -112,50 +146,61 @@ public struct FontFace: Sendable {
         let head = try table("head", minimum: 54)
         let hhea = try table("hhea", minimum: 36)
         let maxp = try table("maxp", minimum: 6)
-        let reader = SFNTReader(bytes: bytes)
+        let glyf = try table("glyf")
+        let loca = try table("loca")
+        let hmtx = try table("hmtx")
 
-        let numberOfHMetrics = reader.uint16(at: hhea.lowerBound + 34)
-        self.storage = try Storage(
-            bytes: bytes,
-            glyf: table("glyf"),
-            loca: table("loca"),
-            hmtx: table("hmtx"),
-            characterMap: tables["cmap"].flatMap { Self.findCharacterMap(in: $0, reader: reader) },
-            numberOfHMetrics: numberOfHMetrics,
-            isLongLoca: reader.int16(at: head.lowerBound + 50) == 1
-        )
-        self.unitsPerEm = reader.uint16(at: head.lowerBound + 18)
-        self.ascender = reader.int16(at: hhea.lowerBound + 4)
-        self.descender = reader.int16(at: hhea.lowerBound + 6)
-        self.glyphCount = reader.uint16(at: maxp.lowerBound + 4)
-        guard unitsPerEm > 0, glyphCount > 0, numberOfHMetrics > 0 else { throw .invalidData }
-
-        if let os2 = tables["OS/2"], os2.count >= 64 {
-            self.weight = reader.uint16(at: os2.lowerBound + 4)
-            // fsSelection bit 0 ITALIC, bit 9 OBLIQUE
-            self.isItalic = reader.uint16(at: os2.lowerBound + 62) & 0x201 != 0
-        } else {
-            self.weight = 400
-            // macStyle bit 1
-            self.isItalic = reader.uint16(at: head.lowerBound + 44) & 0x2 != 0
+        let fields = bytes.withUnsafeBytes { buffer in
+            let reader = SFNTReader(bytes: buffer)
+            let os2 = tables["OS/2"].flatMap { $0.count >= 64 ? $0 : nil }
+            return (
+                unitsPerEm: reader.uint16(at: head.lowerBound + 18),
+                isLongLoca: reader.int16(at: head.lowerBound + 50) == 1,
+                ascender: reader.int16(at: hhea.lowerBound + 4),
+                descender: reader.int16(at: hhea.lowerBound + 6),
+                numberOfHMetrics: reader.uint16(at: hhea.lowerBound + 34),
+                glyphCount: reader.uint16(at: maxp.lowerBound + 4),
+                // OS/2 usWeightClass
+                weight: os2.map { reader.uint16(at: $0.lowerBound + 4) } ?? 400,
+                // OS/2 fsSelection bit 0 ITALIC or bit 9 OBLIQUE, else head macStyle bit 1
+                isItalic: os2.map { reader.uint16(at: $0.lowerBound + 62) & 0x201 != 0 }
+                    ?? (reader.uint16(at: head.lowerBound + 44) & 0x2 != 0),
+                characterMap: tables["cmap"].flatMap { Self.findCharacterMap(in: $0, reader: reader) },
+                names: tables["name"].map { Self.readNames(in: $0, reader: reader) } ?? [:]
+            )
         }
+        guard fields.unitsPerEm > 0, fields.glyphCount > 0, fields.numberOfHMetrics > 0 else { throw .invalidData }
 
-        let names = tables["name"].map { Self.readNames(in: $0, reader: reader) } ?? [:]
-        self.familyName = names[16] ?? names[1]
-        self.fullName = names[4]
-        self.postScriptName = names[6]
+        self.storage = Storage(
+            bytes: bytes,
+            glyf: glyf,
+            loca: loca,
+            hmtx: hmtx,
+            characterMap: fields.characterMap,
+            numberOfHMetrics: fields.numberOfHMetrics,
+            isLongLoca: fields.isLongLoca
+        )
+        self.unitsPerEm = fields.unitsPerEm
+        self.ascender = fields.ascender
+        self.descender = fields.descender
+        self.glyphCount = fields.glyphCount
+        self.weight = fields.weight
+        self.isItalic = fields.isItalic
+        self.familyName = fields.names[16] ?? fields.names[1]
+        self.fullName = fields.names[4]
+        self.postScriptName = fields.names[6]
     }
 
     /// The glyph the font draws for a scalar, or nil when it has none
     public func glyph(for scalar: Unicode.Scalar) -> GlyphID? {
         guard let characterMap else { return nil }
-        let reader = SFNTReader(bytes: bytes)
-        let glyph: Int
-        switch characterMap.format {
-        case .segmentMapping:
-            glyph = Self.lookupFormat4(Int(scalar.value), at: characterMap.offset, reader: reader)
-        case .segmentedCoverage:
-            glyph = Self.lookupFormat12(Int(scalar.value), at: characterMap.offset, reader: reader)
+        let glyph = storage.withReader { reader in
+            switch characterMap.format {
+            case .segmentMapping:
+                Self.lookupFormat4(Int(scalar.value), at: characterMap.offset, reader: reader)
+            case .segmentedCoverage:
+                Self.lookupFormat12(Int(scalar.value), at: characterMap.offset, reader: reader)
+            }
         }
         guard glyph > 0, glyph < glyphCount else { return nil }
         return GlyphID(UInt16(glyph))
@@ -168,7 +213,7 @@ public struct FontFace: Sendable {
         let index = min(Int(glyph.rawValue), numberOfHMetrics - 1)
         let offset = hmtx.lowerBound + index * 4
         guard offset + 2 <= hmtx.upperBound else { return 0 }
-        return SFNTReader(bytes: bytes).uint16(at: offset)
+        return storage.withReader { $0.uint16(at: offset) }
     }
 
     /// The outline of a glyph, in font units with y up. The components of a composite glyph are placed by their
@@ -176,7 +221,16 @@ public struct FontFace: Sendable {
     public func outline(of glyph: GlyphID) -> GlyphOutline {
         var segments = [GlyphOutline.Segment]()
         var budget = OutlineBudget()
-        appendOutline(of: Int(glyph.rawValue), transform: .identity, depth: 0, budget: &budget, to: &segments)
+        storage.withReader { reader in
+            appendOutline(
+                of: Int(glyph.rawValue),
+                reader: reader,
+                transform: .identity,
+                depth: 0,
+                budget: &budget,
+                to: &segments
+            )
+        }
         return GlyphOutline(segments: segments)
     }
 
@@ -213,27 +267,27 @@ public struct FontFace: Sendable {
 
 extension FontFace {
 
-    /// The bytes of the sfnt font in `data`, decompressing WOFF and WOFF2
-    static func decodeSFNT(_ data: Data) throws(FontFaceError) -> [UInt8] {
+    /// The TrueType or OpenType bytes of the font in `data`, decompressing WOFF and WOFF2. TrueType and OpenType
+    /// data is returned as it is, so that memory-mapped data stays mapped.
+    static func decodeSFNT(_ data: Data) throws(FontFaceError) -> Data {
         // the decoders read from index 0, which a slice of other data doesn't start at
-        let bytes = [UInt8](data)
-        guard bytes.count >= 4 else { throw .invalidData }
-        let signature = UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16 | UInt32(bytes[2]) << 8 | UInt32(bytes[3])
+        let data = data.startIndex == 0 ? data : data.withUnsafeBytes { Data($0) }
+        guard data.count >= 4 else { throw .invalidData }
+        let signature = UInt32(data[0]) << 24 | UInt32(data[1]) << 16 | UInt32(data[2]) << 8 | UInt32(data[3])
         switch signature {
         case 0x0001_0000, 0x4F54_544F:  // TrueType, OpenType (OTTO)
-            return bytes
+            return data
         case 0x774F_4646:  // wOFF
-            do { return try [UInt8](WOFF(data: Data(bytes)).fontData) } catch { throw .invalidData }
+            do { return try WOFF(data: data).fontData } catch { throw .invalidData }
         case 0x774F_4632:  // wOF2
-            do { return try [UInt8](WOFF2(data: Data(bytes)).fontData) } catch { throw .invalidData }
+            do { return try WOFF2(data: data).fontData } catch { throw .invalidData }
         default:  // including ttcf, a TrueType collection
             throw .unsupportedFormat
         }
     }
 
-    /// The range of each table in `bytes` by tag, leaving out tables that don't lie inside it
-    static func readTableDirectory(_ bytes: [UInt8]) throws(FontFaceError) -> [String: Range<Int>] {
-        let data = Data(bytes)
+    /// The range of each table in `data` by tag, leaving out tables that don't lie inside it
+    static func readTableDirectory(_ data: Data) throws(FontFaceError) -> [String: Range<Int>] {
         let ttf: TTF
         do { ttf = try TTF(data: data) } catch { throw .invalidData }
         var tables = [String: Range<Int>]()

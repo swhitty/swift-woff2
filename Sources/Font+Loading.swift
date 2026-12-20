@@ -97,13 +97,9 @@ extension Font {
     // MARK: - Private
 
     private static func makePostScriptName(data: Data) -> String? {
-        guard let font = try? makeFontDataProvider(data: data),
-            let cgFont = try? font.makeCGFont(),
-            let postScriptName = cgFont.postScriptName as String?
-        else {
+        guard let postScriptName = FontCache.shared.registeredPostScriptName(for: .data(data)) else {
             return nil
         }
-        FontCache.shared.register(cgFont)
         return postScriptName
     }
 
@@ -111,16 +107,7 @@ extension Font {
         name: String,
         bundle: Bundle
     ) -> String? {
-        FontCache.shared.postScriptName(forResource: name, in: bundle) {
-            guard let url = bundle.url(forResource: name, withExtension: nil),
-                let data = try? Data(contentsOf: url),
-                let font = try? makeFontDataProvider(data: data),
-                let cgFont = try? font.makeCGFont()
-            else {
-                return nil
-            }
-            return cgFont
-        }
+        FontCache.Key.resource(name, in: bundle).flatMap { FontCache.shared.registeredPostScriptName(for: $0) }
     }
 }
 #endif
