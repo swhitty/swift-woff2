@@ -97,10 +97,7 @@ extension Font {
     // MARK: - Private
 
     private static func makePostScriptName(data: Data) -> String? {
-        guard let postScriptName = FontCache.shared.registeredPostScriptName(for: .data(data)) else {
-            return nil
-        }
-        return postScriptName
+        FontCache.shared.registeredPostScriptName(for: .data(data))
     }
 
     private static func loadAndRegister(
