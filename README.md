@@ -14,7 +14,7 @@ A native Swift library for decoding WOFF2, WOFF, TTF, and OTF font files.
 - Dynamically load fonts from your app bundle or downloaded `Data`
 - Supports Dynamic Type scaling with `relativeTo:` parameter
 - Read glyph outlines, metrics and names, and lay out simple text, on any platform including Linux
-- Pure Swift implementation with no external dependencies
+- Pure Swift, with no package dependencies. On Linux it links the system zlib and Brotli libraries (`zlib1g-dev`, `libbrotli-dev`)
 
 ## Installation
 
