@@ -33,7 +33,7 @@
 public import class UIKit.UIFont
 public import class Foundation.Bundle
 public import struct Foundation.Data
-import class UIKit.UIFontMetrics
+public import class UIKit.UIFontMetrics
 import CoreText
 
 extension UIFont {
