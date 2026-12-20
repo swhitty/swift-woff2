@@ -111,8 +111,8 @@ public struct FontFace: Sendable {
             self.numberOfHMetrics = numberOfHMetrics
         }
 
-        func withReader<Result>(_ body: (SFNTReader) -> Result) -> Result {
-            bytes.withUnsafeBytes { body(SFNTReader(bytes: $0)) }
+        func withReader<Result>(_ body: (borrowing SFNTReader) -> Result) -> Result {
+            bytes.withSFNTReader(body)
         }
     }
 
@@ -168,8 +168,7 @@ public struct FontFace: Sendable {
         let maxp = try table("maxp", minimum: 6)
         let hmtx = try table("hmtx")
 
-        let fields = bytes.withUnsafeBytes { buffer in
-            let reader = SFNTReader(bytes: buffer)
+        let fields = bytes.withSFNTReader { reader in
             // OS/2 fields by the length of table that holds them: version 0 has fsSelection by 64 bytes and the
             // typographic metrics by 74; version 2 adds sxHeight and sCapHeight at 86 and 88
             let os2Table = tables["OS/2"]
