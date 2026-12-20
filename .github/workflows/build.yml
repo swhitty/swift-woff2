@@ -75,6 +75,24 @@ jobs:
         timeout-minutes: 5
         run: swift test --skip-build
 
+  # Swift 6.2, the oldest the package supports
+  linux_swift_6_2:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install zlib and Brotli
+        run: apt-get update && apt-get install -y zlib1g-dev libbrotli-dev
+      - name: Version
+        run: swift --version
+      - name: Build
+        run: swift build --build-tests
+      - name: Test
+        # the tests take under a minute; fail a hung run quickly (GitHub would wait 6 hours)
+        timeout-minutes: 5
+        run: swift test --skip-build
+
   linux_swift_6_4:
     runs-on: ubuntu-latest
     container: swift:6.4
