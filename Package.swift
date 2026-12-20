@@ -22,7 +22,9 @@ let package = Package(
             ],
             path: "Sources",
             exclude: ["CBrotli", "CZlib"],
-            swiftSettings: .upcomingFeatures
+            swiftSettings: .upcomingFeatures + [
+                .enableExperimentalFeature("Lifetimes")
+            ]
         ),
         .systemLibrary(
             name: "CZlib",
