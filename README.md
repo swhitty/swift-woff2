@@ -123,7 +123,7 @@ if let glyph = font.glyph(for: "A") {
 }
 ```
 
-Fonts are cached, and `FontFace` shares its cache with `Font.custom(filename:)`, `UIFont` and `NSFont`, so a font both drawn by SwiftUI and read as a `FontFace` is loaded and decoded once. TrueType and OpenType files are memory-mapped and kept, since the system can purge their pages. Decoded WOFF and WOFF2 files, and fonts passed as `Data`, are kept up to 32 MB, dropping the least recently used; a dropped font stays registered with CoreText.
+Fonts are cached, and `FontFace` shares its cache with `Font.custom(filename:)`, `UIFont` and `NSFont`, so a font both drawn by SwiftUI and read as a `FontFace` is loaded and decoded once. TrueType and OpenType files are memory-mapped and kept, since the system can purge their pages. Decoded WOFF and WOFF2 files, and fonts passed as `Data`, are kept up to 32 MB, dropping the least recently used; a dropped font stays registered with CoreText. When another font already has a font's PostScript name and CoreText finds that font by the name, the SwiftUI, UIKit and AppKit loaders return nil rather than a font that draws the other one.
 
 Lay out a string on one line, scaled to a font size:
 

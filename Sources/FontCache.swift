@@ -52,6 +52,11 @@ import CoreText
 ///
 /// Registered fonts may be dropped too, since CoreText keeps the bytes of a font it has registered. A dropped font
 /// stays registered, and loading it again doesn't register it a second time.
+///
+/// Registration fails when CoreText refuses the font, or when looking the font up by its PostScript name afterwards
+/// finds a different font, such as another file registered first with the same name, because SwiftUI, UIKit and
+/// AppKit would then draw that font instead. A font this process registered from another URL or `Data` is the
+/// exception: its name is returned, as the same font.
 final class FontCache: @unchecked Sendable {
 
     static let shared = FontCache()
@@ -71,8 +76,6 @@ final class FontCache: @unchecked Sendable {
     /// The bytes counted against `budget`
     private var size = 0
     private var clock = 0
-    /// PostScript names of the fonts registered with CoreText, kept after their entries are dropped
-    private var registeredNames = Set<String>()
 
     init(budget: Int = 32 * 1024 * 1024) {
         self.budget = budget
@@ -85,12 +88,18 @@ final class FontCache: @unchecked Sendable {
         let size: Int
         /// The `FontFace` read from `sfnt`, once it's asked for
         var face: Result<FontFace, FontFaceError>?
-        /// Whether the font is registered with CoreText
-        var isRegistered = false
-        /// CoreText's PostScript name for the font, once it's registered
-        var postScriptName: String?
+        /// Whether the font was registered with CoreText, once that's been tried
+        var registration: Registration?
         /// When the entry was last used, to drop the least recently used
         var lastUse = 0
+    }
+
+    /// What happened when a font was registered with CoreText
+    enum Registration: Hashable {
+        /// Registered, or already registered by this process, under CoreText's PostScript name for the font
+        case registered(postScriptName: String)
+        /// CoreText can't read the font, or another font has its PostScript name
+        case failed
     }
 
     // MARK: - Stage 1: load and decode
@@ -172,11 +181,16 @@ final class FontCache: @unchecked Sendable {
         return entries[key] != nil
     }
 
-    /// Whether a font in the cache is registered with CoreText
-    func isRegistered(_ key: Key) -> Bool {
+    /// What happened when a font in the cache was registered with CoreText, or nil before it's tried
+    func registration(_ key: Key) -> Registration? {
         lock.lock()
         defer { lock.unlock() }
-        return entries[key]?.isRegistered ?? false
+        return entries[key]?.registration
+    }
+
+    /// Whether a font in the cache is registered with CoreText
+    func isRegistered(_ key: Key) -> Bool {
+        if case .registered = registration(key) { true } else { false }
     }
 }
 
@@ -194,28 +208,76 @@ extension FontCache.Key {
 extension FontCache {
 
     /// The PostScript name to ask CoreText for a font by, loading the font and registering it the first time;
-    /// nil when it can't be loaded or CoreText can't read it
+    /// nil when it can't be loaded or registered
     func registeredPostScriptName(for key: Key) -> String? {
+        registeredPostScriptName(for: key, verify: Self.isFound)
+    }
+
+    /// As `registeredPostScriptName(for:)`, checking that a registered font is found by its name with `verify`
+    func registeredPostScriptName(
+        for key: Key,
+        verify: (_ cgFont: CGFont, _ postScriptName: String) -> Bool
+    ) -> String? {
         lock.lock()
         defer { lock.unlock() }
         guard var entry = try? loadEntry(for: key) else { return nil }
-        if entry.isRegistered {
-            return entry.postScriptName
+        if entry.registration == nil {
+            entry.registration = Self.register(entry.sfnt, verify: verify)
+            entries[key] = entry
         }
-        guard let provider = CGDataProvider(data: entry.sfnt as CFData),
+        guard case .registered(let postScriptName) = entry.registration else { return nil }
+        return postScriptName
+    }
+
+    /// Registers a font with CoreText, unless this process already registered a font with its PostScript name
+    private static func register(_ sfnt: Data, verify: (CGFont, String) -> Bool) -> Registration {
+        guard let provider = CGDataProvider(data: sfnt as CFData),
             let cgFont = CGFont(provider),
             let postScriptName = cgFont.postScriptName as String?
         else {
-            return nil
+            return .failed
         }
-        // another key may have registered the same font
-        if registeredNames.insert(postScriptName).inserted {
-            CTFontManagerRegisterGraphicsFont(cgFont, nil)
+        return registeredNames.withLock { names in
+            if names.contains(postScriptName) {
+                return .registered(postScriptName: postScriptName)
+            }
+            guard CTFontManagerRegisterGraphicsFont(cgFont, nil) else { return .failed }
+            // CoreText accepts a font whose name is taken, and the name may then find the other font
+            guard verify(cgFont, postScriptName) else {
+                CTFontManagerUnregisterGraphicsFont(cgFont, nil)
+                return .failed
+            }
+            names.insert(postScriptName)
+            return .registered(postScriptName: postScriptName)
         }
-        entry.isRegistered = true
-        entry.postScriptName = postScriptName
-        entries[key] = entry
-        return postScriptName
+    }
+
+    /// Whether looking up `postScriptName` finds `cgFont`, compared by `head` table, which holds the checksum of the
+    /// whole font
+    static func isFound(_ cgFont: CGFont, byName postScriptName: String) -> Bool {
+        let tag = CTFontTableTag(kCTFontTableHead)
+        let found = CTFontCreateWithName(postScriptName as CFString, 12, nil)
+        guard let head = cgFont.table(for: tag) as Data?,
+            let foundHead = CTFontCopyTable(found, tag, []) as Data?
+        else {
+            return false
+        }
+        return head == foundHead
+    }
+
+    /// The PostScript names this process registered with CoreText. Registration is for the whole process, so these
+    /// are shared by every cache and kept after their entries are dropped.
+    private static let registeredNames = RegisteredNames()
+
+    private final class RegisteredNames: @unchecked Sendable {
+        private let lock = NSLock()
+        private var names = Set<String>()
+
+        func withLock<Result>(_ body: (inout Set<String>) -> Result) -> Result {
+            lock.lock()
+            defer { lock.unlock() }
+            return body(&names)
+        }
     }
 }
 #endif

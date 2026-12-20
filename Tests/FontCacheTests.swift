@@ -198,6 +198,66 @@ struct FontCacheTests {
     }
 
     @Test
+    func `fails to register a font not found by its name`() throws {
+        let cache = FontCache()
+        let key = try FontCache.Key.data(Data.roboto(postScriptName: "WOFF2TestMiss"))
+        #expect(cache.registeredPostScriptName(for: key) { _, _ in false } == nil)
+        #expect(cache.registration(key) == .failed)
+        #expect(!cache.isRegistered(key))
+        // the failure is kept, and the font is unregistered again
+        #expect(cache.registeredPostScriptName(for: key) == nil)
+        #expect(
+            CTFontCopyPostScriptName(CTFontCreateWithName("WOFF2TestMiss" as CFString, 12, nil)) as String
+                != "WOFF2TestMiss"
+        )
+        // FontFace still reads it
+        #expect(try cache.face(for: key).postScriptName == "WOFF2TestMiss")
+    }
+
+    @Test
+    func `font is found by its name only once registered`() throws {
+        let data = try Data.roboto(postScriptName: "WOFF2TestFind")
+        let cgFont = try #require(CGDataProvider(data: data as CFData).flatMap { CGFont($0) })
+        #expect(!FontCache.isFound(cgFont, byName: "WOFF2TestFind"))
+        #expect(CTFontManagerRegisterGraphicsFont(cgFont, nil))
+        #expect(FontCache.isFound(cgFont, byName: "WOFF2TestFind"))
+        #expect(!FontCache.isFound(cgFont, byName: "Helvetica"))
+    }
+
+    @Test
+    func `font whose name is taken registers only if its name finds it`() throws {
+        // a different font with the name registered outside the cache, as another file would be
+        let other = try Data.roboto(postScriptName: "WOFF2TestTake", unitsPerEm: 1000)
+        let cgFont = try #require(CGDataProvider(data: other as CFData).flatMap { CGFont($0) })
+        #expect(CTFontManagerRegisterGraphicsFont(cgFont, nil))
+
+        let cache = FontCache()
+        let key = try FontCache.Key.data(Data.roboto(postScriptName: "WOFF2TestTake"))
+        let name = cache.registeredPostScriptName(for: key)
+
+        // CoreText picks either font for a name two fonts have; the cache agrees with the one it picks
+        let found = CTFontCreateWithName("WOFF2TestTake" as CFString, 12, nil)
+        if name == nil {
+            #expect(cache.registration(key) == .failed)
+            #expect(CTFontGetUnitsPerEm(found) == 1000)
+        } else {
+            #expect(cache.registration(key) == .registered(postScriptName: "WOFF2TestTake"))
+            #expect(CTFontGetUnitsPerEm(found) == 2048)
+        }
+    }
+
+    @Test
+    func `font with a name this process registered uses that name`() throws {
+        let first = try FontCache.Key.data(Data.roboto(postScriptName: "WOFF2TestSame"))
+        let second = try FontCache.Key.data(Data.roboto(postScriptName: "WOFF2TestSame", unitsPerEm: 1000))
+        #expect(FontCache().registeredPostScriptName(for: first) == "WOFF2TestSame")
+
+        let cache = FontCache()
+        #expect(cache.registeredPostScriptName(for: second) == "WOFF2TestSame")
+        #expect(cache.registration(second) == .registered(postScriptName: "WOFF2TestSame"))
+    }
+
+    @Test
     func `dropped data font is still registered`() throws {
         let cache = FontCache(budget: 0)
         let silkscreen = try FontCache.Key.data(
@@ -214,3 +274,34 @@ struct FontCacheTests {
     }
     #endif
 }
+
+#if canImport(CoreText)
+import CoreText
+
+private extension Data {
+
+    /// Roboto-Regular.ttf with its PostScript name replaced by `name`, which has the same length, and optionally a
+    /// different `unitsPerEm` so that it's a different font
+    static func roboto(postScriptName name: String, unitsPerEm: UInt16 = 2048) throws -> Data {
+        let original = "RobotoRegular"
+        precondition(name.utf8.count == original.utf8.count)
+        var data = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
+        // the name table holds it as ASCII for Macintosh and as UTF-16BE for Windows
+        for (from, to) in [(Data(original.utf8), Data(name.utf8)), (original.utf16BE, name.utf16BE)] {
+            while let range = data.firstRange(of: from) {
+                data.replaceSubrange(range, with: to)
+            }
+        }
+        let head = try #require(FontFace.readTableDirectory(data)["head"])
+        data[head.lowerBound + 18] = UInt8(unitsPerEm >> 8)
+        data[head.lowerBound + 19] = UInt8(unitsPerEm & 0xFF)
+        return data
+    }
+}
+
+private extension String {
+    var utf16BE: Data {
+        Data(utf16.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] })
+    }
+}
+#endif
