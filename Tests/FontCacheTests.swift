@@ -198,34 +198,7 @@ struct FontCacheTests {
     }
 
     @Test
-    func `fails to register a font not found by its name`() throws {
-        let cache = FontCache()
-        let key = try FontCache.Key.data(Data.roboto(postScriptName: "WOFF2TestMiss"))
-        #expect(cache.registeredPostScriptName(for: key) { _, _ in false } == nil)
-        #expect(cache.registration(key) == .failed)
-        #expect(!cache.isRegistered(key))
-        // the failure is kept, and the font is unregistered again
-        #expect(cache.registeredPostScriptName(for: key) == nil)
-        #expect(
-            CTFontCopyPostScriptName(CTFontCreateWithName("WOFF2TestMiss" as CFString, 12, nil)) as String
-                != "WOFF2TestMiss"
-        )
-        // FontFace still reads it
-        #expect(try cache.face(for: key).postScriptName == "WOFF2TestMiss")
-    }
-
-    @Test
-    func `font is found by its name only once registered`() throws {
-        let data = try Data.roboto(postScriptName: "WOFF2TestFind")
-        let cgFont = try #require(CGDataProvider(data: data as CFData).flatMap { CGFont($0) })
-        #expect(!FontCache.isFound(cgFont, byName: "WOFF2TestFind"))
-        #expect(CTFontManagerRegisterGraphicsFont(cgFont, nil))
-        #expect(FontCache.isFound(cgFont, byName: "WOFF2TestFind"))
-        #expect(!FontCache.isFound(cgFont, byName: "Helvetica"))
-    }
-
-    @Test
-    func `font whose name is taken registers only if its name finds it`() throws {
+    func `keeps the font registered first under a name`() throws {
         // a different font with the name registered outside the cache, as another file would be
         let other = try Data.roboto(postScriptName: "WOFF2TestTake", unitsPerEm: 1000)
         let cgFont = try #require(CGDataProvider(data: other as CFData).flatMap { CGFont($0) })
@@ -233,28 +206,58 @@ struct FontCacheTests {
 
         let cache = FontCache()
         let key = try FontCache.Key.data(Data.roboto(postScriptName: "WOFF2TestTake"))
-        let name = cache.registeredPostScriptName(for: key)
-
-        // CoreText picks either font for a name two fonts have; the cache agrees with the one it picks
-        let found = CTFontCreateWithName("WOFF2TestTake" as CFString, 12, nil)
-        if name == nil {
-            #expect(cache.registration(key) == .failed)
-            #expect(CTFontGetUnitsPerEm(found) == 1000)
-        } else {
-            #expect(cache.registration(key) == .registered(postScriptName: "WOFF2TestTake"))
-            #expect(CTFontGetUnitsPerEm(found) == 2048)
-        }
+        #expect(cache.registeredPostScriptName(for: key) == "WOFF2TestTake")
+        #expect(cache.registration(key) == .alreadyRegistered(postScriptName: "WOFF2TestTake"))
+        #expect(cache.isRegistered(key))
+        // the name finds the original font
+        #expect(CTFontGetUnitsPerEm(CTFontCreateWithName("WOFF2TestTake" as CFString, 0, nil)) == 1000)
     }
 
     @Test
-    func `font with a name this process registered uses that name`() throws {
+    func `keeps the font this process registered under a name`() throws {
         let first = try FontCache.Key.data(Data.roboto(postScriptName: "WOFF2TestSame"))
         let second = try FontCache.Key.data(Data.roboto(postScriptName: "WOFF2TestSame", unitsPerEm: 1000))
-        #expect(FontCache().registeredPostScriptName(for: first) == "WOFF2TestSame")
+        let firstCache = FontCache()
+        #expect(firstCache.registeredPostScriptName(for: first) == "WOFF2TestSame")
+        #expect(firstCache.registration(first) == .registered(postScriptName: "WOFF2TestSame"))
 
         let cache = FontCache()
         #expect(cache.registeredPostScriptName(for: second) == "WOFF2TestSame")
-        #expect(cache.registration(second) == .registered(postScriptName: "WOFF2TestSame"))
+        #expect(cache.registration(second) == .alreadyRegistered(postScriptName: "WOFF2TestSame"))
+        #expect(CTFontGetUnitsPerEm(CTFontCreateWithName("WOFF2TestSame" as CFString, 0, nil)) == 2048)
+    }
+
+    @Test
+    func `keeps an installed font with the name`() throws {
+        let cache = FontCache()
+        let key = try FontCache.Key.data(Data.roboto(postScriptName: "Menlo-Regular"))
+        #expect(cache.registeredPostScriptName(for: key) == "Menlo-Regular")
+        #expect(cache.registration(key) == .alreadyRegistered(postScriptName: "Menlo-Regular"))
+        // Menlo, not Roboto with its name
+        #expect(CTFontGetGlyphCount(CTFontCreateWithName("Menlo-Regular" as CFString, 0, nil)) != 1250)
+    }
+
+    @Test
+    func `fails to register a font CoreText can't read`() {
+        let cache = FontCache()
+        let key = FontCache.Key.data(Data("true".utf8) + Data(count: 12))
+        #expect(cache.registeredPostScriptName(for: key) == nil)
+        #expect(cache.registration(key) == .failed)
+        #expect(!cache.isRegistered(key))
+    }
+
+    @Test
+    func `finds a font by PostScript name only`() throws {
+        #expect(FontCache.isAvailable("Helvetica"))
+        #expect(!FontCache.isAvailable("WOFF2TestNone"))
+        // a family name finds Menlo-Regular, which is not this name
+        #expect(!FontCache.isAvailable("Menlo"))
+
+        let data = try Data.roboto(postScriptName: "WOFF2TestFind")
+        let cgFont = try #require(CGDataProvider(data: data as CFData).flatMap { CGFont($0) })
+        #expect(!FontCache.isAvailable("WOFF2TestFind"))
+        #expect(CTFontManagerRegisterGraphicsFont(cgFont, nil))
+        #expect(FontCache.isAvailable("WOFF2TestFind"))
     }
 
     @Test
