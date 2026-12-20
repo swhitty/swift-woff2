@@ -44,8 +44,9 @@ extension UIFont {
     ///   - size: The point size of the font
     public convenience init?(data: Data, size: CGFloat) {
         guard let font = try? makeFontDataProvider(data: data),
-              let cgFont = try? font.makeCGFont(),
-              let postScriptName = cgFont.postScriptName as String? else {
+            let cgFont = try? font.makeCGFont(),
+            let postScriptName = cgFont.postScriptName as String?
+        else {
             return nil
         }
         FontCache.shared.register(cgFont)
@@ -82,7 +83,12 @@ extension UIFont {
     ///   - relativeTo: The text style to scale relative to
     ///   - bundle: The bundle containing the font file (defaults to .main)
     /// - Returns: A UIFont instance, or nil if the font cannot be loaded
-    public static func scaledFont(filename: String, size: CGFloat, relativeTo style: UIFont.TextStyle, in bundle: Bundle = .main) -> UIFont? {
+    public static func scaledFont(
+        filename: String,
+        size: CGFloat,
+        relativeTo style: UIFont.TextStyle,
+        in bundle: Bundle = .main
+    ) -> UIFont? {
         guard let baseFont = UIFont(filename: filename, size: size, in: bundle) else {
             return nil
         }
@@ -97,9 +103,10 @@ extension UIFont {
     ) -> String? {
         FontCache.shared.postScriptName(forResource: name, in: bundle) {
             guard let url = bundle.url(forResource: name, withExtension: nil),
-                  let data = try? Data(contentsOf: url),
-                  let font = try? makeFontDataProvider(data: data),
-                  let cgFont = try? font.makeCGFont() else {
+                let data = try? Data(contentsOf: url),
+                let font = try? makeFontDataProvider(data: data),
+                let cgFont = try? font.makeCGFont()
+            else {
                 return nil
             }
             return cgFont

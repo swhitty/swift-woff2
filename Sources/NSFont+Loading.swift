@@ -43,8 +43,9 @@ extension NSFont {
     ///   - size: The point size of the font
     public convenience init?(data: Data, size: CGFloat) {
         guard let font = try? makeFontDataProvider(data: data),
-              let cgFont = try? font.makeCGFont(),
-              let postScriptName = cgFont.postScriptName as String? else {
+            let cgFont = try? font.makeCGFont(),
+            let postScriptName = cgFont.postScriptName as String?
+        else {
             return nil
         }
         FontCache.shared.register(cgFont)
@@ -71,9 +72,10 @@ extension NSFont {
     ) -> String? {
         FontCache.shared.postScriptName(forResource: name, in: bundle) {
             guard let url = bundle.url(forResource: name, withExtension: nil),
-                  let data = try? Data(contentsOf: url),
-                  let font = try? makeFontDataProvider(data: data),
-                  let cgFont = try? font.makeCGFont() else {
+                let data = try? Data(contentsOf: url),
+                let font = try? makeFontDataProvider(data: data),
+                let cgFont = try? font.makeCGFont()
+            else {
                 return nil
             }
             return cgFont

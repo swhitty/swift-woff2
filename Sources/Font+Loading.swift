@@ -68,7 +68,12 @@ extension Font {
     ///   - bundle: The bundle containing the font file (defaults to .main)
     /// - Returns: A Font instance, or nil if the font cannot be loaded
     @available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *)
-    public static func custom(filename: String, size: CGFloat, relativeTo style: Font.TextStyle = .body, in bundle: Bundle = .main) -> Font? {
+    public static func custom(
+        filename: String,
+        size: CGFloat,
+        relativeTo style: Font.TextStyle = .body,
+        in bundle: Bundle = .main
+    ) -> Font? {
         guard let postScriptName = Self.loadAndRegister(name: filename, bundle: bundle) else {
             return nil
         }
@@ -93,8 +98,9 @@ extension Font {
 
     private static func makePostScriptName(data: Data) -> String? {
         guard let font = try? makeFontDataProvider(data: data),
-              let cgFont = try? font.makeCGFont(),
-              let postScriptName = cgFont.postScriptName as String? else {
+            let cgFont = try? font.makeCGFont(),
+            let postScriptName = cgFont.postScriptName as String?
+        else {
             return nil
         }
         FontCache.shared.register(cgFont)
@@ -107,9 +113,10 @@ extension Font {
     ) -> String? {
         FontCache.shared.postScriptName(forResource: name, in: bundle) {
             guard let url = bundle.url(forResource: name, withExtension: nil),
-                  let data = try? Data(contentsOf: url),
-                  let font = try? makeFontDataProvider(data: data),
-                  let cgFont = try? font.makeCGFont() else {
+                let data = try? Data(contentsOf: url),
+                let font = try? makeFontDataProvider(data: data),
+                let cgFont = try? font.makeCGFont()
+            else {
                 return nil
             }
             return cgFont
