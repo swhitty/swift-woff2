@@ -13,6 +13,7 @@ A native Swift library for decoding WOFF2, WOFF, TTF, and OTF font files.
 - Extensions for `UIFont`, `NSFont`, and SwiftUI `Font` to load WOFF2, WOFF, TTF, and OTF fonts
 - Dynamically load fonts from your app bundle or downloaded `Data`
 - Supports Dynamic Type scaling with `relativeTo:` parameter
+- Read glyph outlines, metrics and names, and lay out simple text, on any platform including Linux
 - Pure Swift implementation with no external dependencies
 
 ## Installation
@@ -97,6 +98,49 @@ textField.font = NSFont(filename: "Silkscreen-Regular.woff2", size: 16)
 // From Data
 textField.font = NSFont(data: fontData, size: 16)
 ```
+
+### Glyph Outlines and Layout
+
+`FontFace` reads a font's metrics, names, glyphs and outlines straight from its tables. It uses no CoreText, CoreGraphics or Compression, so it works on Linux too.
+
+```swift
+import WOFF2
+
+let font = try FontFace(data: fontData)
+font.fullName    // "Roboto"
+font.unitsPerEm  // 2048
+
+// Outlines are in font units, with y up
+if let glyph = font.glyph(for: "A") {
+    for segment in font.outline(of: glyph) {
+        switch segment {
+        case .move(let point): print("move", point.x, point.y)
+        case .line(let point): print("line", point.x, point.y)
+        case .quadratic(let control, let point): print("quad", control, point)
+        case .close: print("close")
+        }
+    }
+}
+```
+
+Lay out a string on one line, scaled to a font size:
+
+```swift
+let layout = font.layout("Hello", size: 24)
+for glyph in layout.glyphs {
+    let outline = font.outline(of: glyph.id)
+    // draw outline scaled by 24 / font.unitsPerEm, offset by glyph.x
+}
+layout.width    // total advance
+layout.missing  // scalars the font has no glyph for, drawn as .notdef
+```
+
+Limits:
+
+- Outlines come from TrueType `glyf` tables only. Fonts with CFF or CFF2 (PostScript) outlines throw `FontFaceError.unsupportedOutlines`.
+- TrueType collections (`.ttc`) are not supported.
+- Layout is one glyph per Unicode scalar from `cmap`, placed by advance width. There is no kerning, no ligatures or other GSUB/GPOS features, no mark positioning and no bidirectional text.
+- WOFF and WOFF2 fonts are decoded on Apple platforms and on Linux, where `libbrotli-dev` must be installed. Other platforms can read TTF and OTF only.
 
 ## Supported Formats
 
